@@ -134,6 +134,12 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 .err{background:#fff3cd;color:#5c4400;border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px}
 .tgt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}
 .tgt input{width:9em}
+.addbox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+#trackSetup summary{cursor:pointer;min-height:28px;list-style-position:inside}
+#trackSetup h4{margin:18px 0 4px;font-size:15px}
+#trackSetup ol{padding-inline-start:1.4em;margin:6px 0}
+#trackSetup a{color:var(--blue2)}
+#trackSetup code{background:var(--zone);padding:1px 6px;border-radius:6px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js"></script>
@@ -156,6 +162,7 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 <button class="ghost" id="watchBtn">＋ 加入自選</button>
 </div>
 <div class="chips" id="watch"></div>
+<div id="addBox" class="banner addbox" hidden></div>
 <div class="hero"><h2 id="sName"></h2><div class="px"><div class="big num" id="sPx"></div><div class="num" id="sChg"></div></div></div>
 <p class="note" id="sDate"></p>
 <div class="panel">
@@ -173,6 +180,22 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 <div class="panel"><h3>技術面摘要</h3><div class="tech" id="tech"></div></div>
 <div class="panel"><h3>三大法人買賣超（近 10 日，張）</h3><div class="scroll"><table class="stack" id="inst"></table></div></div>
 </div>
+<details class="panel" id="trackSetup">
+<summary><b>自己新增追蹤股票</b><span class="note">　輸入代號，網站會自動幫你抓資料</span></summary>
+<div class="tgt"><input id="newCode" placeholder="例如 2603" aria-label="要追蹤的股票代號" style="width:10em"><button class="pri" id="newGo">加入追蹤</button></div>
+<div id="pending" class="note"></div>
+<h4>第一次使用：設定 GitHub 金鑰</h4>
+<p class="note">新增股票時，網站會把代號寫進 repository 的 <code>scripts/universe.txt</code>，自動更新就會開始抓資料，大約 5–10 分鐘後出現。這需要一把只能改這個 repository 的金鑰：</p>
+<ol class="note">
+<li>打開 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 新增金鑰頁面</a>（Fine-grained token）</li>
+<li>Repository access 選 <b>Only select repositories</b>，只勾這個網站的 repository</li>
+<li>Permissions → Repository permissions → <b>Contents</b> 選 <b>Read and write</b>，其他都不用開</li>
+<li>按 Generate token，把產生的金鑰貼在下面</li>
+</ol>
+<div class="tgt"><input id="ghTk" type="password" placeholder="github_pat_…" aria-label="GitHub 金鑰" autocomplete="off" style="flex:1 1 260px;width:auto"><button id="ghSave">儲存金鑰</button><button class="ghost" id="ghClear">清除</button></div>
+<p class="note" id="ghState"></p>
+<p class="note">金鑰只存在這台裝置的瀏覽器裡，不會同步到雲端；每台要新增股票的裝置各存一次。</p>
+</details>
 </section>
 
 <section data-v="signal">
