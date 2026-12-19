@@ -1,0 +1,45 @@
+# 每個交易日盤後自動抓 FinMind 資料，更新 data/ 資料夾，網站（GitHub Pages）就會顯示最新數字。
+# 也可以到 Actions 頁面 → 盤後更新 → Run workflow 手動更新。
+# 選用：Settings → Secrets and variables → Actions 新增 FINMIND_TOKEN，可提高抓取額度。
+name: 盤後更新
+
+on:
+  schedule:                  # 時間是 UTC，換算成台灣時間
+    - cron: "45 6 * * 1-5"   # 14:45 收盤價
+    - cron: "20 9 * * 1-5"   # 17:20 補上法人買賣超
+    - cron: "0 1 * * *"      # 每天 09:00 補月營收、財報（含週末）
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/update.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 抓資料
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          TZ: Asia/Taipei
+        run: python scripts/fetch.py
+      - name: 存回 repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "資料沒有變化"; exit 0; fi
+          git commit -q -m "更新資料 $(date +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          exit 1

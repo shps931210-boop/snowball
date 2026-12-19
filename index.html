@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snowball 個人投資研究站</title>
+<meta name="description" content="個人用的台股研究網站：個股研究、買賣訊號評分、投資組合。資料每天盤後從 FinMind 自動更新。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1c,#e8ecf8);--mut:light-dark(#5a6275,#9aa3b8);
+--line:light-dark(#dfe4f0,#222a40);--zone:light-dark(#eef2ff,#121a30);--blue:#1240e0;--blue2:light-dark(#1240e0,#6e8dff);
+--up:light-dark(#d6002a,#ff5a6e);--dn:light-dark(#0a8a4a,#3ccf86);--card:light-dark(#fff,#0f1426)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}
+h1,h2,h3,.num{font-family:"Space Grotesk","Noto Sans TC",sans-serif}
+.num{font-variant-numeric:tabular-nums}
+header{background:var(--blue);color:#fff}
+.bar{max-width:1240px;margin:auto;padding:14px 20px 0;display:flex;flex-wrap:wrap;align-items:end;gap:8px 24px}
+.bar h1{font-size:22px;margin:0 0 12px;letter-spacing:.01em}
+nav{display:flex;gap:4px;margin-inline-start:auto}
+nav a{color:#fff;text-decoration:none;padding:10px 16px;min-height:44px;display:flex;align-items:center;border-radius:8px 8px 0 0;font-weight:600;opacity:.8}
+nav a.on{background:var(--bg);color:var(--blue2);opacity:1}
+main{max-width:1240px;margin:auto;padding:20px}
+.src{font-size:13px;color:var(--mut);margin:0 0 14px}
+.src b{background:var(--zone);color:var(--blue2);padding:2px 8px;border-radius:99px;font-weight:600}
+section[data-v]{display:none}section.on{display:block}
+.search{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+button{cursor:pointer;font-weight:600}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+button.ghost{background:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7d98ff;outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;font-weight:500;background:var(--zone);border-color:transparent}
+.chips button.on{background:var(--blue);color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:end;margin-bottom:8px}
+.hero h2{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0}
+.hero h2 small{font-size:.45em;color:var(--mut);font-weight:500;margin-inline-start:8px}
+.px{text-align:end}
+.px .big{font-size:clamp(34px,6vw,52px);font-weight:700;line-height:1}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h3{margin:0 0 10px;font-size:18px}
+.zone{background:var(--zone);border-color:transparent}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:16px}
+.stats div{background:var(--card);padding:12px 14px}
+.stats span{display:block;font-size:13px;color:var(--mut)}
+.stats b{font-family:"Space Grotesk",sans-serif;font-size:22px;font-variant-numeric:tabular-nums}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.tools button{min-height:36px;font-size:14px;padding:0 12px}
+.tools button.on{background:var(--ink);color:var(--bg)}
+.tools label{font-size:14px;display:flex;gap:6px;align-items:center;margin-inline-start:6px}
+.tools input[type=checkbox]{min-height:auto;width:18px;height:18px}
+#chart{width:100%;height:340px;display:block;touch-action:pan-y}
+#tip{font-size:13px;color:var(--mut);min-height:20px}
+.rev{display:flex;align-items:end;gap:4px;height:170px;padding-top:18px}
+.rev div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;font-size:11px;color:var(--mut)}
+.rev i{display:block;width:100%;background:var(--blue2);border-radius:3px 3px 0 0;opacity:.85}
+.rev em{font-style:normal;font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:end;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--mut);font-weight:500}
+th:first-child,td:first-child{text-align:start}
+.tech{display:grid;gap:8px}
+.tech div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+.note{font-size:13px;color:var(--mut)}
+/* signal */
+.verdict{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0;border-radius:14px;overflow:hidden;margin-bottom:16px}
+.verdict .v{padding:26px;color:#fff}
+.verdict .v h2{font-size:clamp(36px,7vw,56px);margin:4px 0 6px;line-height:1.05}
+.verdict .v p{margin:0;opacity:.92}
+.verdict .s{background:var(--zone);padding:22px}
+.gauge{height:14px;border-radius:99px;background:linear-gradient(90deg,#0b3d26 0 30%,var(--dn) 30% 45%,#8a93a8 45% 70%,var(--up) 70%);position:relative;margin:14px 0 6px}
+.gauge i{position:absolute;top:-6px;width:4px;height:26px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
+.glab{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.fac{display:grid;grid-template-columns:7em minmax(0,1fr) 3em;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.fac .t{font-weight:600}
+.fac .why{grid-column:2/4;font-size:14px;color:var(--mut);margin-top:-4px}
+.track{height:10px;background:var(--zone);border-radius:99px;position:relative}
+.track::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--mut)}
+.track i{position:absolute;top:0;bottom:0;border-radius:99px}
+tr.est td{background:var(--zone)}
+.tag{font-size:12px;padding:1px 7px;border-radius:99px;background:var(--zone);color:var(--blue2);font-weight:600}
+tr.est .tag{background:var(--blue);color:#fff}
+.tp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.tp div{background:var(--zone);border-radius:10px;padding:10px}
+.tp span{display:block;font-size:13px;color:var(--mut)}
+.tp b{font-family:"Space Grotesk";font-size:22px}
+/* portfolio */
+.alloc div{display:grid;grid-template-columns:7em minmax(0,1fr) 4em;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.alloc i{display:block;height:12px;border-radius:99px;background:var(--blue2)}
+form.trade{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end}
+form.trade label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+.banner{background:var(--zone);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.del{min-height:36px;padding:0 10px;font-size:13px;background:transparent}
+.pxedit{width:6.5em;min-height:36px;text-align:end;padding:0 6px}
+footer{max-width:1240px;margin:0 auto;padding:10px 20px 40px;font-size:13px;color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;display:none;gap:12px;align-items:center;z-index:9}
+.toast button{min-height:32px;background:transparent;color:inherit;border-color:currentColor}
+@media(max-width:700px){.hero,.verdict{grid-template-columns:1fr}.px{text-align:start}nav{margin-inline-start:0;width:100%}nav a{flex:1;justify-content:center;padding:10px 6px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<style>
+.sync{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;font-size:14px}
+.sync input{flex:1 1 220px}
+.err{background:#fff3cd;color:#5c4400;border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.tgt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}
+.tgt input{width:9em}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="config.js"></script>
+</head>
+<body>
+<header><div class="bar">
+<h1>Snowball 投資研究站</h1>
+<nav><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a></nav>
+</div></header>
+
+<main>
+<p class="src">資料來源：<b id="srcTag">FinMind</b> <span id="srcNote">讀取中…</span></p>
+<div id="loadErr" class="err" hidden></div>
+
+<section data-v="stock">
+<div class="search">
+<input id="q" list="codes" placeholder="輸入代號或名稱，例如 2330" aria-label="股票代號" style="flex:1 1 220px">
+<datalist id="codes"></datalist>
+<button class="pri" id="go">查詢</button>
+<button class="ghost" id="watchBtn">＋ 加入自選</button>
+</div>
+<div class="chips" id="watch"></div>
+<div class="hero"><h2 id="sName"></h2><div class="px"><div class="big num" id="sPx"></div><div class="num" id="sChg"></div></div></div>
+<p class="note" id="sDate"></p>
+<div class="panel">
+<div class="tools" id="rng"><button data-d="22">1月</button><button data-d="66">3月</button><button data-d="130" class="on">6月</button><button data-d="250">1年</button>
+<label><input type="checkbox" id="ma20" checked>MA20</label><label><input type="checkbox" id="ma60" checked>MA60</label></div>
+<svg id="chart" role="img" aria-label="股價走勢圖"></svg>
+<div id="tip">移動到圖上看每日收盤價</div>
+</div>
+<div class="stats" id="fund"></div>
+<div class="grid2">
+<div class="panel"><h3>月營收（近 12 個月，億元）</h3><div class="rev" id="rev"></div><p class="note">柱上數字為年增率 YoY</p></div>
+<div class="panel"><h3>技術面摘要</h3><div class="tech" id="tech"></div></div>
+</div>
+<div class="panel"><h3>三大法人買賣超（近 10 日，張）</h3><div class="scroll"><table class="stack" id="inst"></table></div></div>
+</section>
+
+<section data-v="signal">
+<div class="search">
+<input id="sq" list="codes" placeholder="輸入股票代號，例如 2330" aria-label="評估的股票代號" style="flex:1 1 220px">
+<button class="pri" id="sgo">產生訊號</button>
+</div>
+<div id="sigOut"></div>
+</section>
+
+<section data-v="portfolio">
+<div class="sync" id="sync"></div>
+<div id="demoBanner" class="banner" hidden>目前顯示的是範例持股。記下你的第一筆交易後，就會換成你自己的資料。</div>
+<div class="stats" id="pSum"></div>
+<div class="grid2">
+<div class="panel"><h3>持股明細</h3><div class="scroll"><table class="stack" id="hold"></table></div><p class="note">現價用最新收盤價；不在追蹤清單的股票可以自己填。</p></div>
+<div class="panel"><h3>資產配置</h3><div class="alloc" id="alloc"></div></div>
+</div>
+<div class="panel zone">
+<h3>記一筆交易</h3>
+<form class="trade" id="tf">
+<label>日期<input type="date" id="tDate" required></label>
+<label>代號<input id="tCode" list="codes" required placeholder="2330"></label>
+<label>名稱（清單外才需填）<input id="tName" placeholder="選填"></label>
+<label>買賣<select id="tSide"><option value="buy">買進</option><option value="sell">賣出</option></select></label>
+<label>股數<input id="tQty" type="number" min="1" step="1" required placeholder="1000 = 1 張"></label>
+<label>成交價<input id="tPx" type="number" min="0" step="0.01" required></label>
+<label>手續費折數<input id="tDisc" type="number" min="0.1" max="1" step="0.01" value="0.6"></label>
+<button class="pri" type="submit">儲存交易</button>
+</form>
+<p class="note">手續費 0.1425% × 折數（最低 20 元）；賣出另收證交稅：股票 0.3%、ETF 0.1%。</p>
+</div>
+<div class="panel"><h3>交易紀錄</h3><div class="scroll"><table class="stack" id="log"></table></div></div>
+</section>
+</main>
+<footer>訊號是依固定規則計算的參考評分，不是投資建議。「推估」欄位是用過去成長率簡單外推，不是法人預估；下單前請再以公開資訊觀測站與券商報告確認。</footer>
+<div class="toast" id="toast"><span id="toastT"></span><button id="undo">復原</button></div>
+<script src="app.js"></script>
+</body>
+</html>
