@@ -8,7 +8,7 @@
 
 ## 資料怎麼更新
 `.github/workflows/update.yml` 每個交易日盤後執行 `scripts/fetch.py`，從 FinMind 抓 `scripts/universe.txt` 裡的股票，寫進 `data/`。
-- 要追蹤新股票：在 `scripts/universe.txt` 加一行代號
+- 要追蹤新股票：在網站「個股研究」頁最下面的「自己新增追蹤股票」輸入代號（第一次要設定 GitHub 金鑰，步驟寫在頁面上），或直接在 `scripts/universe.txt` 加一行代號
 - 選用：Settings → Secrets and variables → Actions 新增 `FINMIND_TOKEN`，抓取額度較高
 - 「推估」是用近四季 EPS 與近 12 個月營收成長率外推，不是法人預估
 

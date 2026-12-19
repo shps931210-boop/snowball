@@ -23,7 +23,7 @@ async function getStock(code){
  try{const r=await fetch('data/s/'+encodeURIComponent(code)+'.json');if(!r.ok)return null;const s=await r.json();CACHE[code]=s;return s}catch(e){return null}
 }
 const findCode=q=>{q=String(q||'').trim();if(!q)return null;if(nameMap()[q])return q;const r=INDEX.stocks.find(s=>s.name.includes(q));return r?r.code:q};
-const notFound=code=>`<div class="panel">${esc(code)} 不在追蹤清單裡。目前追蹤 ${INDEX.stocks.length} 檔；要加新的股票，把代號加進 repository 的 scripts/universe.txt，下一次更新就會出現。</div>`;
+const notFound=code=>`<div class="panel addbox"><span>${esc(code)} 還沒在追蹤清單裡（目前追蹤 ${INDEX.stocks.length} 檔）。</span><button class="pri" data-add="${esc(code)}">加入追蹤，幫我抓資料</button></div>`;
 
 /* ---------- 指標 ---------- */
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y,0)/n);
@@ -65,6 +65,7 @@ let cur=null,range=130;
 async function showStock(code){
  code=findCode(code);if(!code)return;
  const s=await getStock(code);
+ showAdd(s?null:code);
  if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');cur=null;draw();return}
  cur=s;$('q').value=code;
  const c=s.price.c,n=c.length,last=c[n-1],prev=c[n-2],ch=last-prev;
@@ -232,6 +233,58 @@ $('tf').onsubmit=e=>{e.preventDefault();
  prefs.disc=t.disc;addTrade(t);toast(`已記錄：${t.side==='buy'?'買進':'賣出'} ${nameOf(t.code,t)} ${fmt(t.qty)} 股`);
  ['tCode','tName','tQty','tPx'].forEach(i=>$(i).value='')};
 $('tDate').value=today;$('tDisc').value=prefs.disc;
+
+/* ---------- 自己新增追蹤股票 ---------- */
+const GH=(window.GH_REPO||(location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]+'/'+location.pathname.split('/')[1]:'')).split('/');
+const ghToken=()=>{try{return localStorage.getItem('sb.ghToken')||''}catch(e){return''}};
+const normCode=c=>String(c||'').trim().toUpperCase();
+const validCode=c=>/^\d{4,6}[A-Z]?$/.test(c);
+function showAdd(code){const b=$('addBox');if(!code||!validCode(normCode(code))){b.hidden=true;return}
+ code=normCode(code);const pend=prefs.pending?.[code];
+ b.innerHTML=pend?`<span>${esc(code)} 已加入追蹤，資料抓取中，大約 5–10 分鐘後出現。</span>`:`<span>${esc(code)} 還沒在追蹤清單裡。</span><button class="pri" data-add="${esc(code)}">加入追蹤，幫我抓資料</button>`;b.hidden=false}
+function renderGh(){$('ghState').textContent=!GH[1]?'無法判斷 repository，請在 config.js 填 GH_REPO。':ghToken()?`已設定金鑰，新增的股票會寫入 ${GH.join('/')}。`:'尚未設定金鑰。'}
+function renderPending(){const p=prefs.pending||{},ks=Object.keys(p);
+ $('pending').innerHTML=ks.length?'抓取中：'+ks.map(c=>`${esc(c)}（${Math.max(1,Math.round((Date.now()-p[c])/60000))} 分鐘前加入）`).join('、'):''}
+async function addTrack(code){
+ code=normCode(code);
+ if(!validCode(code))return toast('代號格式不對，例如 2603 或 00878');
+ if(nameMap()[code]){showStock(code);return toast(code+' 已經在追蹤清單裡')}
+ if(!GH[1])return toast('無法判斷 repository，請在 config.js 填 GH_REPO');
+ const tk=ghToken();
+ if(!tk){location.hash='stock';$('trackSetup').open=true;$('newCode').value=code;$('ghTk').focus();$('trackSetup').scrollIntoView({behavior:'smooth'});return toast('第一次使用要先設定 GitHub 金鑰，存好就會自動加入')}
+ const api=`https://api.github.com/repos/${GH[0]}/${GH[1]}/contents/scripts/universe.txt`;
+ const h={Authorization:'Bearer '+tk,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+ const why=(st,w)=>st===401?'金鑰無效或已過期':st===403||st===404?(w?'金鑰沒有寫入權限（Contents 要選 Read and write）':'金鑰沒有這個 repository 的權限'):st===409||st===422?'清單剛好被更新，請再按一次':'GitHub 回應 '+st;
+ toast('正在加入 '+code+'…');
+ try{
+  const r=await fetch(api+'?ref=main',{headers:h,cache:'no-store'});if(!r.ok)throw new Error(why(r.status));
+  const f=await r.json(),txt=new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+  if(!txt.split('\n').some(l=>l.split('#')[0].trim()===code)){
+   const nt=txt.replace(/\s*$/,'\n')+code+'\n',bytes=new TextEncoder().encode(nt);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));
+   const w=await fetch(api,{method:'PUT',headers:h,body:JSON.stringify({message:'追蹤新股票 '+code,content:btoa(bin),sha:f.sha,branch:'main'})});
+   if(!w.ok)throw new Error(why(w.status,true));
+  }
+  prefs.pending=Object.assign({},prefs.pending,{[code]:Date.now()});
+  if(!prefs.watch.includes(code))prefs.watch=prefs.watch.concat(code);
+  savePrefs();renderWatch();renderPending();showAdd(code);$('newCode').value='';pollPending();
+  toast(`已加入 ${code}，大約 5–10 分鐘後資料會出現，這個頁面會自動更新`);
+ }catch(e){toast('加入失敗：'+(e.message||'網路錯誤'))}
+}
+let pollT=null;
+function pollPending(){if(pollT||!Object.keys(prefs.pending||{}).length)return;
+ pollT=setInterval(async()=>{const p=prefs.pending||{};if(!Object.keys(p).length){clearInterval(pollT);pollT=null;return}
+  await loadIndex();const nm=nameMap();let changed=false;
+  for(const c of Object.keys(p)){
+   if(nm[c]){delete p[c];changed=true;delete CACHE[c];toast(`${c} ${nm[c].name} 的資料已經好了`);if($('q').value.trim().toUpperCase()===c)showStock(c)}
+   else if(Date.now()-p[c]>40*60000){delete p[c];changed=true;toast(`${c} 等了 40 分鐘還沒有資料：可能代號不存在，或到 GitHub 的 Actions 頁面看「盤後更新」是否失敗`)}
+  }
+  if(changed){prefs.pending=p;savePrefs();renderWatch()}renderPending()},60000)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(b)addTrack(b.dataset.add)});
+$('newGo').onclick=()=>addTrack($('newCode').value);
+$('newCode').onkeydown=e=>{if(e.key==='Enter')addTrack($('newCode').value)};
+$('ghSave').onclick=()=>{const v=$('ghTk').value.trim();if(!v)return;try{localStorage.setItem('sb.ghToken',v)}catch(e){}$('ghTk').value='';renderGh();toast('金鑰已儲存在這台裝置');const c=normCode($('newCode').value);if(validCode(c))addTrack(c)};
+$('ghClear').onclick=()=>{try{localStorage.removeItem('sb.ghToken')}catch(e){}renderGh();toast('已清除金鑰')};
+renderGh();renderPending();pollPending();
 
 /* ---------- 分頁 ---------- */
 function route(){const v=['stock','signal','portfolio'].includes(location.hash.slice(1))?location.hash.slice(1):'stock';
