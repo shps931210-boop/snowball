@@ -69,7 +69,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .rev i{display:block;width:100%;background:linear-gradient(180deg,var(--blue2),color-mix(in srgb,var(--blue2) 55%,transparent));border-radius:6px 6px 2px 2px}
 .rev em{font-style:normal;font-size:11px}
 .rev3{display:flex;align-items:end;gap:6px;height:170px;padding-top:6px}
-.rev3>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;font-size:11px;color:var(--mut)}
+.rev3>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;font-size:11px;color:var(--mut);white-space:nowrap;letter-spacing:-.03em}
+@media(max-width:600px){.rev3{gap:3px}.rev3>div{font-size:10px}}
 .rev3 .g{display:flex;align-items:end;gap:1px;width:100%;height:100%}
 .rev3 i{flex:1;display:block;border-radius:3px 3px 0 0;min-height:1px}
 .rev3 i.y0{background:var(--blue2)}.rev3 i.y1{background:color-mix(in srgb,var(--blue2) 55%,transparent)}.rev3 i.y2{background:color-mix(in srgb,var(--blue2) 28%,transparent)}
