@@ -49,7 +49,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:16px}
 .stats div{background:var(--card);padding:12px 14px}
-.stats span{display:block;font-size:13px;color:var(--mut)}
+.stats>div>span{display:block;font-size:13px;color:var(--mut)}
 .stats b{font-family:"Space Grotesk",sans-serif;font-size:22px;font-variant-numeric:tabular-nums}
 .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
 .tools button{min-height:36px;font-size:14px;padding:0 12px}
@@ -78,6 +78,9 @@ th:first-child,td:first-child{text-align:start}
 .gauge{height:14px;border-radius:99px;background:linear-gradient(90deg,#0b3d26 0 30%,var(--dn) 30% 45%,#8a93a8 45% 70%,var(--up) 70%);position:relative;margin:14px 0 6px}
 .gauge i{position:absolute;top:-6px;width:4px;height:26px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
 .glab{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.gzone{position:relative;height:18px;font-size:12px;color:var(--mut)}
+.gzone span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.gzone span:first-child{transform:none;left:0}
 .fac{display:grid;grid-template-columns:7em minmax(0,1fr) 3em;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .fac .t{font-weight:600}
 .fac .why{grid-column:2/4;font-size:14px;color:var(--mut);margin-top:-4px}
