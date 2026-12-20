@@ -142,7 +142,7 @@ def basics():
                 raise RuntimeError("空的")
             r0 = rows[0]
             kc = key(r0, "公司代號") or key(r0, "Code")
-            kn = key(r0, "公司簡稱") or key(r0, "簡稱") or key(r0, "Name")
+            kn = key(r0, "公司簡稱") or key(r0, "CompanyAbbreviation") or key(r0, "簡稱") or key(r0, "Name")
             ki = key(r0, "產業別") or key(r0, "Industry")
             ks = key(r0, "已發行普通股數") or key(r0, "發行股數") or key(r0, "Shares")
             if not (kc and ki):
@@ -161,6 +161,7 @@ def basics():
                 out[c] = {"name": str(x.get(kn) or c).strip().replace("股份有限公司", ""), "ind": ind, "sh": num(x.get(ks)) if ks else None, "mk": mk}
             if mk == "otc":
                 log("上櫃基本資料欄位：", ",".join(list(r0)[:12]))
+            log(f"基本資料 {mk} 股數欄位：{ks}，有股數 {sum(1 for x in rows if ks and num(x.get(ks)))} 家")
             log(f"基本資料 {mk}：{sum(1 for v in out.values() if v['mk'] == mk)} 家")
         except Exception as e:
             log(f"基本資料 {mk} 失敗：{e}")
@@ -307,6 +308,8 @@ def inst_latest(d: date, close: dict):
                     jt = col(fields, "投信", "買賣超")
                     jd = col(fields, "自營商", "買賣超", avoid=("自行", "避險", "外資"))
                     ja = col(fields, "三大法人")
+                    if None in (jf, jt) and len(fields) == 24:  # 欄位名稱重複（只有買進／賣出／買賣超），用固定位置
+                        ic, jf, jt, jd, ja = 0, 4, 13, 22, 23
                 else:
                     ic, jf, jt, jd, ja = 0, 4, 13, 22, 23
                 if None in (ic, jf, jt, ja) or not data or len(data[0]) <= max(jf, jt, ja):
@@ -340,11 +343,17 @@ def margin_latest(d: date):
             return 0
         r0 = rows[0]
         kc = key(r0, "代號") or key(r0, "Code")
+        if "MarginPurchaseBalance" in r0:
+            k1, k0, k3, k2 = "MarginPurchaseBalance", "MarginPurchaseBalancePreviousDay", "ShortSaleBalance", "ShortSaleBalancePreviousDay"
+            return fill(rows, kc, k1, k0, k3, k2)
         k1, k0 = key(r0, "融資", "今日餘額") or key(r0, "資餘額", avoid=("前",)), key(r0, "融資", "前日餘額") or key(r0, "前資餘額")
         k3, k2 = key(r0, "融券", "今日餘額") or key(r0, "券餘額", avoid=("前",)), key(r0, "融券", "前日餘額") or key(r0, "前券餘額")
         if not (kc and k1 and k3):
             log(f"{tag} 欄位：", ",".join(list(r0)[:24]))
             return 0
+        return fill(rows, kc, k1, k0, k3, k2)
+
+    def fill(rows, kc, k1, k0, k3, k2):
         n = 0
         for x in rows:
             c = str(x.get(kc) or "").strip()
