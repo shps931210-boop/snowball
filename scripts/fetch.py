@@ -102,9 +102,9 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
         except Exception as e:  # 單項失敗：保留舊資料
             errors.append(f"{name}: {e}")
 
-    # 股價（五年，月 K 要用；含開高低收）
+    # 股價（六年：月 K 看五年且 MA12 從第一根就有；含開高低收）
     def prices():
-        rows = get("TaiwanStockPrice", code, years_ago(5.1))
+        rows = get("TaiwanStockPrice", code, years_ago(6.1))
         rows = [r for r in rows if r.get("close")]
         if len(rows) < 30:
             raise RuntimeError("股價筆數太少")
@@ -114,9 +114,9 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
                       "v": [round(r["Trading_Volume"] / 1000) for r in rows]}
     step("股價", prices)
 
-    # 法人買賣超（張）：inst 是近 10 個交易日表格，instD 是一年逐日序列（畫在日 K 下方）
+    # 法人買賣超（張）：inst 是近 10 個交易日表格，instD 是兩年逐日序列（畫在日 K 下方）
     def inst():
-        rows = get("TaiwanStockInstitutionalInvestorsBuySell", code, years_ago(1.05))
+        rows = get("TaiwanStockInstitutionalInvestorsBuySell", code, years_ago(2.05))
         by = defaultdict(lambda: {"f": 0, "t": 0, "de": 0})
         for r in rows:
             net = (r.get("buy") or 0) - (r.get("sell") or 0)
