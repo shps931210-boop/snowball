@@ -450,6 +450,8 @@ header nav a:not(.on) .nvi{opacity:.85}
 .ltit:hover{background:transparent!important;color:var(--b2)}
 .lchev{font-style:normal;color:var(--mut);transition:transform .2s;display:inline-block}
 .lfold.open .lchev{transform:rotate(90deg);color:var(--b2)}
+.msall{display:block;margin:10px auto 0;min-height:36px;font-size:14px}
+#mList tr[data-gid]{cursor:pointer}#mList td small{display:block;font-size:11px;color:var(--mut)}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -755,7 +757,7 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <p class="note" style="margin:0 0 6px">大盤本益比＝前 30 大市值上市公司的合計市值 ÷ 合計近四季獲利（每月一點，以月底收盤計，本月為最新收盤）。免費資料拿不到法人預估 EPS，所以這裡用<b>過去四季 EPS</b> 算的本益比，不是預估本益比。</p>
 <svg id="mPE" class="mchart" role="img" aria-label="大盤本益比河流圖"></svg>
 <div class="mtip" id="mPETip"></div>
-<div class="mlg"><span><i style="background:var(--b1)"></i>便宜</span><span><i style="background:var(--b2)"></i>低估</span><span><i style="background:var(--b3)"></i>合理</span><span><i style="background:var(--b4)"></i>偏貴</span><span><i style="background:var(--b5)"></i>昂貴</span><span><i class="ln"></i>本益比</span></div>
+<div class="mlg"><span><i style="background:var(--b1)"></i>便宜・過冷</span><span><i style="background:var(--b2)"></i>低估・低溫</span><span><i style="background:var(--b3)"></i>合理・正常</span><span><i style="background:var(--b4)"></i>偏貴・微熱</span><span><i style="background:var(--b5)"></i>昂貴・過熱</span><span><i class="ln"></i>本益比</span></div>
 <p class="note" id="mBandNote"></p>
 <h3 style="margin-top:18px">近 24 個月大盤本益比</h3>
 <div class="scroll"><table class="mtbl" id="mPETbl"></table></div>
