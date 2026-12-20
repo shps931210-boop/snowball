@@ -102,20 +102,21 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
         except Exception as e:  # 單項失敗：保留舊資料
             errors.append(f"{name}: {e}")
 
-    # 股價（一年）
+    # 股價（五年，月 K 要用；含開高低收）
     def prices():
-        rows = get("TaiwanStockPrice", code, years_ago(1.05))
+        rows = get("TaiwanStockPrice", code, years_ago(5.1))
         rows = [r for r in rows if r.get("close")]
         if len(rows) < 30:
             raise RuntimeError("股價筆數太少")
-        s["price"] = {"d": [r["date"] for r in rows], "c": [r2(r["close"]) for r in rows],
+        s["price"] = {"d": [r["date"] for r in rows], "o": [r2(r.get("open") or r["close"]) for r in rows],
+                      "c": [r2(r["close"]) for r in rows],
                       "h": [r2(r.get("max") or r["close"]) for r in rows], "l": [r2(r.get("min") or r["close"]) for r in rows],
                       "v": [round(r["Trading_Volume"] / 1000) for r in rows]}
     step("股價", prices)
 
-    # 法人買賣超（近 10 個交易日，張）
+    # 法人買賣超（張）：inst 是近 10 個交易日表格，instD 是一年逐日序列（畫在日 K 下方）
     def inst():
-        rows = get("TaiwanStockInstitutionalInvestorsBuySell", code, TODAY - timedelta(days=25))
+        rows = get("TaiwanStockInstitutionalInvestorsBuySell", code, years_ago(1.05))
         by = defaultdict(lambda: {"f": 0, "t": 0, "de": 0})
         for r in rows:
             net = (r.get("buy") or 0) - (r.get("sell") or 0)
@@ -123,7 +124,9 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
             k = "f" if n.startswith("Foreign") else "t" if n == "Investment_Trust" else "de" if n.startswith("Dealer") else None
             if k:
                 by[r["date"]][k] += net
-        s["inst"] = [{"d": d, **{k: round(v / 1000) for k, v in by[d].items()}} for d in sorted(by)[-10:]]
+        ds = sorted(by)
+        s["inst"] = [{"d": d, **{k: round(v / 1000) for k, v in by[d].items()}} for d in ds[-10:]]
+        s["instD"] = {"d": ds, **{k: [round(by[d][k] / 1000) for d in ds] for k in ("f", "t", "de")}}
     step("法人", inst)
 
     if not s["etf"]:
