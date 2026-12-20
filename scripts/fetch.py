@@ -109,6 +109,7 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
         if len(rows) < 30:
             raise RuntimeError("股價筆數太少")
         s["price"] = {"d": [r["date"] for r in rows], "c": [r2(r["close"]) for r in rows],
+                      "h": [r2(r.get("max") or r["close"]) for r in rows], "l": [r2(r.get("min") or r["close"]) for r in rows],
                       "v": [round(r["Trading_Volume"] / 1000) for r in rows]}
     step("股價", prices)
 
@@ -157,10 +158,15 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
         step("EPS", eps)
     else:
         def div():
-            rows = [r for r in get("TaiwanStockDividend", code, years_ago(1.5)) if r.get("CashEarningsDistribution") is not None]
-            tot = sum((r.get("CashEarningsDistribution") or 0) + (r.get("CashStatutorySurplus") or 0) for r in rows
-                      if r.get("date", "") >= years_ago(1).isoformat())
-            s["etfDiv"] = r2(tot, 3)
+            # 以「除息交易日」判斷是否在近一年內，同一個除息日只算一次（FinMind 同一次配息可能有多筆公告）
+            cut = years_ago(1).isoformat()
+            by_ex = {}
+            for r in get("TaiwanStockDividend", code, years_ago(2)):
+                cash = (r.get("CashEarningsDistribution") or 0) + (r.get("CashStatutorySurplus") or 0)
+                ex = (r.get("CashExDividendTradingDate") or "").strip()
+                if cash > 0 and ex and cut <= ex <= TODAY.isoformat():
+                    by_ex[ex] = cash
+            s["etfDiv"] = r2(sum(by_ex.values()), 3)
         step("配息", div)
 
     s["errors"] = errors

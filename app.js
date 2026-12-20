@@ -27,8 +27,12 @@ const notFound=code=>`<div class="panel">${esc(code)} 不在追蹤清單裡。�
 
 /* ---------- 指標 ---------- */
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y,0)/n);
-function rsi(a,n=14){let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}return l===0?100:100-100/(1+g/l)}
-function kd(a,n=9){let k=50,d=50;for(let i=n;i<a.length;i++){const w=a.slice(i-n+1,i+1),hi=Math.max(...w),lo=Math.min(...w);const rsv=hi===lo?50:(a[i]-lo)/(hi-lo)*100;k=k*2/3+rsv/3;d=d*2/3+k/3}return[k,d]}
+// RSI：Wilder 平滑（與一般看盤軟體相同）
+function rsi(a,n=14){if(a.length<=n)return 50;let g=0,l=0;for(let i=1;i<=n;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}g/=n;l/=n;
+ for(let i=n+1;i<a.length;i++){const d=a[i]-a[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n}return l===0?100:100-100/(1+g/l)}
+// KD(9,3,3)：RSV 用 9 日最高價與最低價；舊資料沒有高低價時退回用收盤價
+function kd(P,n=9){const c=P.c,h=P.h&&P.h.length===c.length?P.h:c,lo_=P.l&&P.l.length===c.length?P.l:c;let k=50,d=50;
+ for(let i=n-1;i<c.length;i++){const hi=Math.max(...h.slice(i-n+1,i+1)),lo=Math.min(...lo_.slice(i-n+1,i+1));const rsv=hi===lo?50:(c[i]-lo)/(hi-lo)*100;k=k*2/3+rsv/3;d=d*2/3+k/3}return[k,d]}
 
 /* ---------- 年度實績與推估 ---------- */
 function annual(s){
@@ -75,7 +79,7 @@ async function showStock(code){
  if(s.rev&&s.rev.length>=13){const m=s.rev,l=m.slice(-12),mx=Math.max(...l.map(x=>x[1]));const map=Object.fromEntries(m);
   $('rev').innerHTML=l.map(([k,v])=>{const py=map[(+k.slice(0,4)-1)+k.slice(4)];const yoy=py?v/py-1:null;return`<div><em class="${cls(yoy)}">${yoy==null?'':(yoy*100).toFixed(0)+'%'}</em><i style="height:${v/mx*100}%" title="${fmt(v,1)} 億"></i>${+k.slice(5)}月</div>`}).join('');
  }else $('rev').innerHTML='<p class="note">'+(s.etf?'ETF 沒有月營收資料。':'沒有月營收資料。')+'</p>';
- const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(c);
+ const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(s.price);
  const t=[['收盤 vs MA20',(last>m20?'站上':'跌破')+'（'+fmt(m20,1)+'）',last>m20],['收盤 vs MA60',(last>m60?'站上':'跌破')+'（'+fmt(m60,1)+'）',last>m60],['均線排列',m20>m60?'多頭（MA20 > MA60）':'空頭（MA20 < MA60）',m20>m60],['RSI(14)',fmt(r,1)+(r>70?' 過熱':r<30?' 超賣':' 中性'),r<70],['KD(9)','K '+fmt(k,1)+' / D '+fmt(d,1),k>d],['近 20 日漲跌',pct(last/c[n-21]-1),last>c[n-21]]];
  $('tech').innerHTML=t.map(([a,b,g])=>`<div><span>${a}</span><b class="${g?'up':'dn'}">${b}</b></div>`).join('');
  const inst=s.inst||[];
@@ -116,7 +120,7 @@ async function showSignal(code){
  const s=await getStock(code);if(!s){out.innerHTML=notFound(code);return}
  sigCode=code;$('sq').value=code;
  const c=s.price.c,n=c.length,last=c[n-1],p=s.per||{},a=annual(s);
- const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(c),F=[];
+ const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(s.price),F=[];
  const fair=a&&p.peAvg?a.fwd*p.peAvg:null;
  if(!s.etf){
   if(fair){const up=fair/last-1;F.push(['估值空間',up>.2?2:up>.08?1:up>-.05?0:up>-.15?-1:-2,`以明年推估 EPS ${fmt(a.fwd,2)} × 歷史平均本益比 ${p.peAvg} 倍，合理價約 ${fmt(fair,pxd(fair))}，距現價 ${pct(up)}。`,1.4])}
@@ -144,7 +148,7 @@ async function showSignal(code){
  else more='<div class="panel note">財報或月營收資料還不完整，暫時無法計算年度推估。</div>';
  out.innerHTML=`<div class="verdict"><div class="v" style="background:${color}"><span>${esc(s.name)} ${esc(s.code)}・現價 ${fmt(last,pxd(last))}</span><h2>${label}</h2><p>${desc}</p></div>
  <div class="s"><div class="glab"><span>綜合評分</span><span>${esc(s.price.d[n-1])}</span></div><div class="num" style="font-size:44px;font-weight:700;line-height:1.1">${score}<span style="font-size:18px;color:var(--mut)"> / 100</span></div>
- <div class="gauge"><i style="left:${clamp(score,0,100)}%"></i></div><div class="glab"><span>不值得投資</span><span>賣出</span><span>中立</span><span>買進</span></div></div></div>
+ <div class="gauge"><i style="left:${clamp(score,0,100)}%"></i></div><div class="gzone"><span>不值得投資</span><span style="left:37.5%">賣出</span><span style="left:57.5%">中立</span><span style="left:85%">買進</span></div></div></div>
  <div class="panel"><h3>評分拆解</h3>${facts}<p class="note">每項 −2 到 +2，加權後換算成 0–100 分：70 以上建議買進、45–69 中立、30–44 建議賣出、30 以下不值得投資。</p></div>${more}`;
  const bs=$('btSave');if(bs)bs.onclick=()=>{const v=parseFloat($('bt').value);prefs.targets=prefs.targets||{};if(v>0)prefs.targets[code]=v;else delete prefs.targets[code];savePrefs();showSignal(code)};
 }
