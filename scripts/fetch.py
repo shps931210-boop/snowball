@@ -38,6 +38,7 @@ TODAY = datetime.now(TW).date()
 TDCC_OD = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"
 TDCC_Q = "https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"
 TDCC_BUDGET = int(os.environ.get("TDCC_BUDGET", "2500"))  # 每次執行最多查幾次歷史週資料
+TDCC_MAX_SEC = int(os.environ.get("TDCC_MAX_SEC", "900"))  # 補歷史最多花幾秒，超過就留到下次執行（避免整個 workflow 逾時、資料沒存到）
 UA = {"User-Agent": "Mozilla/5.0 (snowball)"}
 
 _last = 0.0
@@ -220,6 +221,7 @@ class Tdcc:
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.op.addheaders = list(UA.items())
         self.left, self.calls, self.token, self.dates = TDCC_BUDGET, 0, None, []
+        self.deadline = time.time() + TDCC_MAX_SEC
         self._read(self.op.open(TDCC_Q, timeout=60).read().decode("utf-8", "replace"))
         if not (self.token and self.dates):
             raise RuntimeError("集保查詢頁格式改變")
@@ -259,7 +261,7 @@ def update_hold(s: dict, code: str, latest: dict, tdcc: Tdcc | None) -> None:
         for ymd in tdcc.dates:
             if iso(ymd) in h:
                 continue
-            if tdcc.left <= 0:
+            if tdcc.left <= 0 or time.time() > tdcc.deadline:
                 break
             r = tdcc.query(code, ymd)
             if r is None:  # 查不到（例如代號不在集保）就不再試這一檔
