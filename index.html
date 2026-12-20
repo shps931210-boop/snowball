@@ -484,6 +484,28 @@ header nav a:not(.on) .nvi{opacity:.85}
 .wbars{display:grid;gap:6px;margin:6px 0}.wbars>div{display:grid;grid-template-columns:96px 1fr 40px;gap:10px;align-items:center;font-size:14px}
 .wbars i{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,#7fb6ff,#2f6fe0)}.wbars b{font-family:Inter,sans-serif;text-align:end}
 .sbar{display:flex;border-radius:10px;overflow:hidden;margin:8px 0 12px;box-shadow:0 2px 6px rgb(0 0 0/.12)}.sbar>div{color:#fff;text-align:center;padding:8px 2px;font-weight:700;font-size:14px;display:flex;flex-direction:column}.sbar small{font-weight:500;font-size:12px;opacity:.9}
+/* 個股研究分頁 */
+.stabs{display:flex;flex-wrap:wrap;gap:2px 4px;margin:6px 0 14px;border-bottom:1px solid var(--line);padding-bottom:2px}
+.stabs button{background:none;border:0;box-shadow:none;border-bottom:3px solid transparent;border-radius:0;padding:0 14px;min-height:42px;font-size:16px;font-weight:600;color:var(--mut)}
+.stabs button:hover{color:var(--ink);background:none}.stabs button.on{color:var(--b2);border-bottom-color:var(--b2)}
+@media(max-width:700px){.stabs button{padding:0 9px;font-size:15px;min-height:38px}}
+.stc{width:100%;height:320px;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#chart,#mTrend,.kc svg{user-select:none;-webkit-user-select:none}
+.stip{min-height:22px;font-size:13px;color:var(--mut);margin:4px 0 6px}.stip b{color:var(--ink)}
+.strow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}.strow h3{margin:0!important}
+.stp .pos,.strow .pos{border:1.5px solid;border-radius:8px;padding:6px 12px;font-weight:700;font-size:15px}
+.sttbl{width:100%}.sttbl td,.sttbl th{padding:8px 6px;text-align:end;white-space:nowrap}.sttbl td:first-child,.sttbl th:first-child{text-align:start}.sttbl .whex{width:30px}
+.subtabs{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:color-mix(in srgb,var(--line) 45%,transparent);margin-bottom:12px}
+.subtabs button{border:0;box-shadow:none;background:none;min-height:34px;padding:0 12px;font-size:14px;border-radius:9px}.subtabs button.on{background:var(--b2);color:#fff}
+.radar{display:block;width:100%;max-width:420px;margin:0 auto}
+.stat3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0}
+@media(max-width:600px){.stat3{grid-template-columns:1fr}}
+.stat3>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--line) 30%,transparent)}.stat3 span{font-size:13px;color:var(--mut)}.stat3 b{font-size:20px;font-family:Inter,sans-serif}.stat3 small{font-size:12px}
+.chbar{display:block;position:relative;height:6px;border-radius:3px;margin-top:6px;background:linear-gradient(90deg,#e0303f,#e6a817,#1f9a5c)}.chbar i{position:absolute;top:-4px;width:4px;height:14px;margin-left:-2px;border-radius:2px;background:var(--ink)}
+.eyrs{display:flex;flex-wrap:wrap;gap:8px}.eyrs>div{padding:8px 14px;border-radius:10px;border:1px solid var(--line);display:flex;flex-direction:column}.eyrs .est{border-style:dashed;color:var(--mut)}.eyrs span{font-size:12px}.eyrs b{font-size:18px;font-family:Inter,sans-serif}
+.newsl{list-style:none;padding:0;margin:0}.newsl li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:3px}.newsl a{font-weight:600;color:var(--ink);text-decoration:none}.newsl a:hover{color:var(--b2)}.newsl small{color:var(--mut)}
+.rtl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.btnl{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--b2);color:var(--b2);text-decoration:none;font-weight:600;font-size:14px}
+.sczt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin:2px 0 4px}.sczt button{min-height:30px;padding:0 10px;font-size:13px}.sczt button.on{background:var(--b2);color:#fff;border-color:var(--b2)}.sczt .note{margin:0;font-size:12px}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -668,7 +690,12 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <div class="hero"><h2 id="sName"></h2><div class="px"><div class="big num" id="sPx"></div><div class="num" id="sChg"></div></div></div>
 <p class="note" id="sDate"></p>
 <div class="stats" id="fund"></div>
-<nav class="jump" aria-label="跳到區塊"><a href="#secTrend">走勢概況</a><a href="#kPanel">K 線</a><a href="#secRev">營收</a><a href="#secInst">法人籌碼</a><a href="#secBasic">基本資料</a></nav>
+<div class="stabs" id="sTabs" role="tablist"><button data-st="q">量化追蹤</button><button data-st="radar">營運雷達</button><button data-st="peb">本益比位階</button><button data-st="ch">撐壓通道</button><button data-st="rt">即時</button><button data-st="k">K線</button><button data-st="rev">營收</button><button data-st="earn">盈餘</button><button data-st="main">主力</button><button data-st="mg">資券</button><button data-st="news">新聞</button><button data-st="div">股利</button></div>
+<div class="panel stp" data-stp="q" hidden><div class="stbody" id="stQ"></div></div>
+<div class="panel stp" data-stp="radar" hidden><div class="stbody" id="stRadar"></div></div>
+<div class="panel stp" data-stp="peb" hidden><div class="stbody" id="stPeb"></div></div>
+<div class="panel stp" data-stp="ch" hidden><div class="stbody" id="stCh"></div></div>
+<div data-stp="rt" hidden><div class="rtl" id="stRtLinks"></div>
 <div class="glance" id="secTrend">
 <div class="panel"><div class="trendrow"><h3 class="trendh">股價走勢 <span id="trendTag" class="trendtag"></span></h3><div id="nowBox" class="nowbox" hidden></div></div>
 <div class="tools" id="rng"><button data-d="22">1月</button><button data-d="66">3月</button><button data-d="130" class="on">6月</button><button data-d="250">1年</button>
@@ -679,6 +706,8 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 </div>
 <div class="panel"><h3>技術面摘要</h3><div class="tech" id="tech"></div></div>
 </div>
+</div>
+<div data-stp="k" hidden>
 <div class="panel kc" id="kPanel">
 <h3>技術分析（K 線）</h3>
 <h4>日 K<small id="krD"></small><span class="kt" id="ktD"></span></h4><p class="note ksub">下方依序：成交量、KD(9,3,3)、三大法人買賣超、千張大戶持股比例、100 張以下散戶持股比例（集保每週資料）</p>
@@ -689,11 +718,20 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <svg id="kM" role="img" aria-label="月 K 線圖"></svg>
 <p class="note" id="kNote">紅 K 收盤高於開盤、綠 K 收盤低於開盤（台股慣例）。滑鼠移到圖上（手機用手指點）看當天的開高低收與指標數值。</p>
 </div>
+</div>
+<div data-stp="rev" hidden>
 <div class="grid2 top" id="secRev">
 <div class="panel"><h3>月營收與年增率（近 12 個月）</h3><div id="rev"></div><p class="note">單月年增率＝當月營收 ÷ 去年同月 − 1；累計年增率＝今年 1 月起累計營收 ÷ 去年同期累計 − 1。資料來源：FinMind 台股月營收（公開資訊觀測站）。</p></div>
 <div class="panel" id="fcPanel"><h3>月營收推估（今年與後兩年，億元）</h3><div class="fclg" id="fcLg"></div><div id="fcLine" class="fcline"></div><div class="rev3" id="fc"></div><div class="fcsum" id="fcSum"></div><p class="note fcexp" id="fcNote"></p></div>
 </div>
+</div>
+<div class="panel stp" data-stp="earn" hidden><div class="stbody" id="stEarn"></div></div>
+<div data-stp="main" hidden><div class="panel stp"><div class="stbody" id="stMain"></div></div>
 <div class="panel" id="secInst"><h3>三大法人買賣超（近 10 日，張）</h3><div class="scroll"><table class="stack" id="inst"></table></div></div>
+</div>
+<div class="panel stp" data-stp="mg" hidden><div class="stbody" id="stMg"></div></div>
+<div class="panel stp" data-stp="news" hidden><div class="stbody" id="stNews"></div></div>
+<div class="panel stp" data-stp="div" hidden><div class="stbody" id="stDiv"></div></div>
 <div id="secBasic" hidden>
 <div class="grid3">
 <div class="panel"><h3>基本資料 <small class="q" id="bq1"></small></h3><div class="kv" id="bBasic"></div></div>

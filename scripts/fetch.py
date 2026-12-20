@@ -175,30 +175,49 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
             # 單季損益（元）：營收、毛利、營業利益、歸屬母公司淨利，給「財務資訊」算毛利率等
             want = {"Revenue": "rev", "GrossProfit": "gp", "OperatingIncome": "oi",
                     "EquityAttributableToOwnersOfParent": "ni", "IncomeAfterTaxes": "ni2",
-                    "TotalConsolidatedProfitForThePeriod": "ni3"}
+                    "TotalConsolidatedProfitForThePeriod": "ni3", "CostOfGoodsSold": "cogs", "OperatingCosts": "cogs2"}
             fin = defaultdict(dict)
             for r in rows:
-                k = want.get(r.get("type"))
-                if k and r.get("value") is not None:
-                    fin[r["date"][:7]][k] = r["value"]
+                t, v = r.get("type") or "", r.get("value")
+                if v is None or t.endswith("_per"):
+                    continue
+                k = want.get(t)
+                if not k and "ResearchAndDevelopment" in t:  # 研發費用（名稱各家略有不同）
+                    k = "rd"
+                if k:
+                    fin[r["date"][:7]][k] = v
             out = []
-            for d in sorted(fin)[-8:]:
+            for d in sorted(fin)[-20:]:
                 f = fin[d]
                 ni = f.get("ni", f.get("ni2", f.get("ni3")))
-                out.append({"d": d, "rev": f.get("rev"), "gp": f.get("gp"), "oi": f.get("oi"), "ni": ni})
+                out.append({"d": d, "rev": f.get("rev"), "gp": f.get("gp"), "oi": f.get("oi"), "ni": ni,
+                            "cogs": f.get("cogs", f.get("cogs2")), "rd": f.get("rd")})
             s["fin"] = out
         step("EPS", eps)
 
         # 資產負債表（最新一季）：每股淨值、ROE、ROA 用。季報約每季公布一次，太舊才重抓
         def bs():
             last = (s.get("bs") or {}).get("d")
-            if last and (TODAY - date.fromisoformat(last)).days < 135:
+            if last and s.get("bsq") and (TODAY - date.fromisoformat(last)).days < 135:
                 return
-            rows = get("TaiwanStockBalanceSheet", code, years_ago(0.75))
+            rows = get("TaiwanStockBalanceSheet", code, years_ago(5.3))
             by = defaultdict(dict)
+            q = defaultdict(lambda: {"inv": 0.0, "cl": 0.0, "eq": None, "hasInv": False, "hasCl": False})
             for r in rows:
-                if r.get("type") in ("EquityAttributableToOwnersOfParent", "Equity", "TotalAssets", "OrdinaryShare", "CapitalStock"):
-                    by[r["date"]][r["type"]] = r["value"]
+                t, v = r.get("type") or "", r.get("value")
+                if v is None or t.endswith("_per"):
+                    continue
+                if t in ("EquityAttributableToOwnersOfParent", "Equity", "TotalAssets", "OrdinaryShare", "CapitalStock"):
+                    by[r["date"]][t] = v
+                x = q[r["date"][:7]]
+                if t == "Inventories":
+                    x["inv"] += v; x["hasInv"] = True
+                elif "ContractLiabilit" in t and "Total" not in t:  # 合約負債（流動＋非流動）
+                    x["cl"] += v; x["hasCl"] = True
+                elif t == "EquityAttributableToOwnersOfParent" or (t == "Equity" and x["eq"] is None):
+                    x["eq"] = v
+            s["bsq"] = [{"d": d, "inv": q[d]["inv"] if q[d]["hasInv"] else None, "cl": q[d]["cl"] if q[d]["hasCl"] else None,
+                         "eq": q[d]["eq"]} for d in sorted(q)[-20:]]
             if not by:
                 raise RuntimeError("沒有資產負債表資料")
             d = max(by)
@@ -206,7 +225,56 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
             s["bs"] = {"d": d, "eq": b.get("EquityAttributableToOwnersOfParent") or b.get("Equity"),
                        "assets": b.get("TotalAssets"), "cap": b.get("OrdinaryShare") or b.get("CapitalStock")}
         step("資產負債表", bs)
-    else:
+
+    # 融資融券餘額（張，一年）
+    def margin():
+        rows = get("TaiwanStockMarginPurchaseShortSale", code, years_ago(1.05))
+        rows = [r for r in rows if r.get("MarginPurchaseTodayBalance") is not None]
+        if not rows:
+            raise RuntimeError("沒有資券資料")
+        s["mg"] = {"d": [r["date"] for r in rows], "mb": [r["MarginPurchaseTodayBalance"] for r in rows],
+                   "sb": [r.get("ShortSaleTodayBalance") or 0 for r in rows]}
+    step("資券", margin)
+
+    # 新聞（近 3 天，FinMind 每次只給一天；同一天已抓過就不重抓）
+    def news():
+        if s.get("newsAt") == TODAY.isoformat():
+            return
+        items, seen = [], set()
+        for k in range(3):
+            d = TODAY - timedelta(days=k)
+            for r in get("TaiwanStockNews", code, d):
+                t = (r.get("title") or "").strip()
+                if t and t not in seen:
+                    seen.add(t)
+                    items.append({"d": (r.get("date") or "")[:16], "t": t, "src": r.get("source") or "", "u": r.get("link") or ""})
+            if len(items) >= 15:
+                break
+        s["news"] = sorted(items, key=lambda x: x["d"], reverse=True)[:30]
+        s["newsAt"] = TODAY.isoformat()
+    step("新聞", news)
+
+    # 歷年股利（六年，一週更新一次）
+    def divh():
+        if s.get("divAt") and (TODAY - date.fromisoformat(s["divAt"])).days < 7:
+            return
+        out = {}
+        for r in get("TaiwanStockDividend", code, years_ago(6.5)):
+            y = str(r.get("year") or "").strip()
+            cash = (r.get("CashEarningsDistribution") or 0) + (r.get("CashStatutorySurplus") or 0)
+            stk = (r.get("StockEarningsDistribution") or 0) + (r.get("StockStatutorySurplus") or 0)
+            if not y or (cash <= 0 and stk <= 0):
+                continue
+            o = out.setdefault(y, {"y": y, "cash": 0.0, "stock": 0.0, "ex": "", "pay": ""})
+            o["cash"] += cash
+            o["stock"] += stk
+            o["ex"] = max(o["ex"], (r.get("CashExDividendTradingDate") or r.get("StockExDividendTradingDate") or "").strip())
+            o["pay"] = max(o["pay"], (r.get("CashDividendPaymentDate") or "").strip())
+        s["divh"] = sorted(({**v, "cash": r2(v["cash"], 4), "stock": r2(v["stock"], 4)} for v in out.values()), key=lambda x: x["ex"] or x["y"])
+        s["divAt"] = TODAY.isoformat()
+    step("股利", divh)
+
+    if s["etf"]:
         def div():
             # 以「除息交易日」判斷是否在近一年內，同一個除息日只算一次（FinMind 同一次配息可能有多筆公告）
             cut = years_ago(1).isoformat()

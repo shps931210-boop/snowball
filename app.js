@@ -63,13 +63,13 @@ function annual(s){
 }
 
 /* ---------- 個股研究 ---------- */
-let cur=null,range=130;
+let cur=null,range=130;const trZ={n:null,end:0};
 async function showStock(code){
  code=findCode(code);if(!code)return;
  const s=await getStock(code);
  showAdd(s?null:code);
  if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');$('fcPanel').hidden=true;$('secBasic').hidden=true;cur=null;draw();drawK();return}
- cur=s;$('q').value=code;
+ if(cur!==s){trZ.n=null;trZ.end=0}cur=s;$('q').value=code;
  const c=s.price.c,n=c.length,last=c[n-1],prev=c[n-2],ch=last-prev;
  $('sName').innerHTML=esc(s.name)+'<small>'+esc(s.code)+'・'+esc(s.etf?'ETF':s.ind)+'</small>';
  $('sPx').textContent=fmt(last,pxd(last));$('sPx').className='big num '+cls(ch);
@@ -88,8 +88,213 @@ async function showStock(code){
  $('tech').innerHTML=t.map(([a,b,g])=>`<div><span>${a}</span><b class="${g?'up':'dn'}">${b}</b></div>`).join('');
  const inst=s.inst||[];
  $('inst').innerHTML='<thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead><tbody>'+(inst.length?inst.slice().reverse().map(o=>{const sum=o.f+o.t+o.de;return`<tr><td>${esc(o.d.slice(5))}</td>${[o.f,o.t,o.de,sum].map(v=>`<td class="${cls(v)}">${fmt(v)}</td>`).join('')}</tr>`}).join(''):'<tr><td colspan="5">無資料</td></tr>')+'</tbody>';
- renderWatch();draw();drawK();
+ renderWatch();renderSTab();draw();drawK();
 }
+/* ---------- 個股研究分頁：量化追蹤、營運雷達、本益比位階、撐壓通道、盈餘、主力、資券、新聞、股利 ---------- */
+const STABS=[['q','量化追蹤'],['radar','營運雷達'],['peb','本益比位階'],['ch','撐壓通道'],['rt','即時'],['k','K線'],['rev','營收'],['earn','盈餘'],['main','主力'],['mg','資券'],['news','新聞'],['div','股利']];
+const SC3={b:'#2f8fe0',t:'#e0303f',c:'#f0a830'};
+let stTab=(()=>{try{return localStorage.getItem('sb.stab')||'q'}catch(e){return'q'}})(),stSub={radar:'all',pebY:'y0',pebN:5};
+// 通用小圖：堆疊長條（左軸）＋折線（左或右軸）＋色帶，滑鼠移上去顯示明細
+function sChartCore(svg,o){const W=svg.clientWidth||700,H=svg.clientHeight||300;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const n=o.x.length;if(!n){svg.innerHTML='';return}
+ const hasR=(o.lines||[]).some(l=>l.r),L=44,R=W-(hasR?54:12),T=12,B=H-24,bw=(R-L)/n;
+ const lv=[];(o.stacks||[]).length&&o.x.forEach((_,i)=>{let p=0,m=0;o.stacks.forEach(s=>{const v=s.v[i];if(v==null)return;if(s.grp){lv.push(v);return}v>=0?p+=v:m+=v});lv.push(p,m)});
+ (o.lines||[]).filter(l=>!l.r).forEach(l=>l.v.forEach(v=>v!=null&&lv.push(v)));(o.bands||[]).forEach(b=>{lv.push(b.lo,b.hi)});
+ const rv=[];(o.lines||[]).filter(l=>l.r).forEach(l=>l.v.forEach(v=>v!=null&&rv.push(v)));
+ let lmin=o.yMin??Math.min(0,...lv),lmax=o.yMax??Math.max(...lv);if(o.bandsClip){lmin=Math.min(...lv);lmax=Math.max(...lv)}if(lmax===lmin)lmax=lmin+1;const lp=o.yMin!=null?0:(lmax-lmin)*.06;lmax+=o.yMax!=null?0:lp;
+ let rmin=Math.min(...rv),rmax=Math.max(...rv);if(rmax===rmin){rmax+=1;rmin-=1}const rp=(rmax-rmin)*.08;rmin-=rp;rmax+=rp;
+ const Y=v=>T+(B-T)*(1-(v-lmin)/(lmax-lmin)),YR=v=>T+(B-T)*(1-(v-rmin)/(rmax-rmin)),X=i=>L+bw*(i+.5);let g='';
+ (o.bands||[]).forEach(b=>{const y0=Y(Math.min(b.hi,lmax)),y1=Y(Math.max(b.lo,lmin));if(y1>y0)g+=`<rect x="${L}" y="${y0}" width="${R-L}" height="${y1-y0}" fill="${b.c}" opacity="${b.op??.3}"/>`});
+ for(let k=0;k<=4;k++){const v=lmin+(lmax-lmin)*k/4,y=Y(v);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${L-6}" y="${y+4}" font-size="11" fill="var(--mut)" text-anchor="end">${(o.fmtL||(v=>fmt(v,Math.abs(lmax)<10?1:0)))(v)}</text>`;
+  if(hasR){const r=rmin+(rmax-rmin)*k/4;g+=`<text x="${R+6}" y="${y+4}" font-size="11" fill="var(--mut)">${(o.fmtR||(v=>fmt(v,r<100?1:0)))(r)}</text>`}}
+ if(lmin<0&&lmax>0)g+=`<line x1="${L}" x2="${R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)" opacity=".5"/>`;
+ (o.refs||[]).forEach(r=>g+=`<line x1="${L}" x2="${R}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="${r.c||'var(--ink)'}" stroke-dasharray="5 4" opacity=".5"/>`);
+ const sw=Math.max(2,Math.min(26,bw*.62));
+ o.x.forEach((_,i)=>{let p=0,m=0;(o.stacks||[]).forEach(s=>{const v=s.v[i];if(v==null||!v)return;const a=s.grp?0:v>=0?p:m,b=a+v;if(!s.grp)v>=0?p=b:m=b;const y0=Y(Math.max(a,b)),y1=Y(Math.min(a,b));
+  g+=`<rect x="${X(i)-sw/2+(s.off||0)*sw}" y="${y0}" width="${s.w?sw*s.w:sw}" height="${Math.max(.5,y1-y0)}" rx="2" fill="${typeof s.c==='function'?s.c(v,i):s.c}"/>`})});
+ (o.lines||[]).forEach(l=>{const f=l.r?YR:Y;let d='';l.v.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+','+f(v).toFixed(1)});if(l.fillTo){const b=o.lines[l.fillTo];let d2='';for(let i=n-1;i>=0;i--)if(b.v[i]!=null)d2+='L'+X(i).toFixed(1)+','+f(b.v[i]).toFixed(1);g+=`<path d="${d}${d2}Z" fill="${l.fill}" opacity=".18"/>`}
+  g+=`<path d="${d}" fill="none" stroke="${l.c}" stroke-width="${l.w||2}" ${l.dash?'stroke-dasharray="5 4"':''} stroke-linejoin="round"/>`;if(l.dot){const i=l.v.length-1;g+=`<circle cx="${X(i)}" cy="${f(l.v[i])}" r="4" fill="var(--up)"/>`}});
+ const step=Math.max(1,Math.ceil(n/6));for(let i=0;i<n;i+=step)g+=`<text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--mut)" text-anchor="middle">${esc(o.xl?o.xl(o.x[i]):o.x[i])}</text>`;
+ g+=`<line class="sgd" x1="0" x2="0" y1="${T}" y2="${B}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/><line class="sgh" x1="${L}" x2="${R}" y1="0" y2="0" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/><g class="sgl" opacity="0"><rect x="0" y="-9" width="46" height="18" rx="4" fill="var(--ink)"/><text x="23" y="4" font-size="11" fill="var(--card)" text-anchor="middle"></text></g><rect class="sbr" x="0" y="${T}" width="0" height="${B-T}" fill="var(--b2)" opacity=".18"/>`;
+ o.x.forEach((_,i)=>g+=`<rect class="shv" data-i="${i}" x="${L+bw*i}" y="${T}" width="${bw}" height="${B-T}" fill="transparent"/>`);
+ svg.innerHTML=g;const gd=svg.querySelector('.sgd'),gh=svg.querySelector('.sgh'),gl=svg.querySelector('.sgl'),tip=o.tip&&$(o.tip);
+ const show=i=>{gd.setAttribute('x1',X(i));gd.setAttribute('x2',X(i));gd.setAttribute('opacity',1);if(tip&&o.tipHtml)tip.innerHTML=o.tipHtml(i)};
+ // 十字游標：水平線＋左軸數值
+ svg._geo={L,R,T,B,bw,n,toV:y=>lmin+(1-(y-T)/(B-T))*(lmax-lmin),fl:o.fmtL||(v=>fmt(v,Math.abs(lmax)<10?1:0))};
+ svg._hover=(px,py)=>{const i=clamp(Math.floor((px-L)/bw),0,n-1);show(i);if(py>=T&&py<=B){gh.setAttribute('y1',py);gh.setAttribute('y2',py);gh.setAttribute('opacity',1);gl.setAttribute('transform',`translate(${L-48},${py})`);gl.setAttribute('opacity',1);gl.querySelector('text').textContent=svg._geo.fl(svg._geo.toV(py))}else{gh.setAttribute('opacity',0);gl.setAttribute('opacity',0)}};
+ if(tip&&o.tipHtml)tip.innerHTML=o.tipHtml(n-1)}
+// 可縮放的通用圖：Ctrl／⌘＋滾輪或雙指縮放、拖曳平移、「框選」拉出區域放大、雙擊還原，游標是十字線
+function sChart(svg,o){const N=o.x.length;svg._o=o;if(!svg._z||svg._z.N!==N||svg._z.key!==o.x[0]+'|'+o.x[N-1])svg._z={N,key:o.x[0]+'|'+o.x[N-1],a:0,b:N,box:false};
+ const z=svg._z;z.a=clamp(Math.round(z.a),0,Math.max(0,N-2));z.b=clamp(Math.round(z.b),z.a+Math.min(2,N),N);
+ const sl=v=>v.slice(z.a,z.b),o2={...o,x:sl(o.x),stacks:(o.stacks||[]).map(t=>({...t,v:sl(t.v),c:typeof t.c==='function'?(v,i)=>t.c(v,i+z.a):t.c})),lines:(o.lines||[]).map(l=>({...l,v:sl(l.v)})),tipHtml:o.tipHtml&&(i=>o.tipHtml(i+z.a))};
+ sChartCore(svg,o2);
+ // 工具列（只建一次）
+ let tb=svg.nextElementSibling;if(!tb||!tb.classList.contains('sczt')){tb=document.createElement('div');tb.className='sczt';svg.after(tb)}
+ const zoomed=z.a>0||z.b<N;tb.innerHTML=`<button data-zz="out" aria-label="縮小（看更長期間）">－</button><button data-zz="in" aria-label="放大">＋</button><button data-zz="box" class="${z.box?'on':''}" title="開啟後在圖上拖曳，框選要放大的區間">⬚ 框選</button>${zoomed?`<button data-zz="reset">重設</button><span class="note">顯示 ${z.b-z.a} / ${N}</span>`:''}`;
+ tb.onclick=e=>{const b=e.target.closest('[data-zz]');if(!b)return;const k=b.dataset.zz,c=(z.a+z.b)/2,w=z.b-z.a;
+  if(k==='box'){z.box=!z.box;svg.style.cursor=z.box?'crosshair':'';return sChart(svg,o)}
+  if(k==='reset'){z.a=0;z.b=N}else{const nw=clamp(Math.round(w*(k==='in'?.67:1.5)),Math.min(5,N),N);z.a=Math.round(c-nw/2);z.b=z.a+nw;if(z.a<0){z.b-=z.a;z.a=0}if(z.b>N){z.a-=z.b-N;z.b=N}}sChart(svg,o)};
+ if(svg._bound)return;svg._bound=1;svg.style.touchAction='pan-y';
+ const P=new Map();let drag=null,pin=null;const loc=e=>{const r=svg.getBoundingClientRect(),vb=svg.viewBox.baseVal;return[(e.clientX-r.left)*vb.width/r.width,(e.clientY-r.top)*vb.height/r.height]};
+ const idx=px=>{const g=svg._geo;return clamp(Math.floor((px-g.L)/g.bw),0,g.n-1)};
+ const setWin=(a,b)=>{const z=svg._z,N=z.N,w=clamp(b-a,Math.min(5,N),N);a=clamp(Math.round(a),0,N-w);z.a=a;z.b=a+w;sChart(svg,svg._o)};
+ svg.addEventListener('pointerdown',e=>{P.set(e.pointerId,loc(e));try{svg.setPointerCapture(e.pointerId)}catch(_){}const z=svg._z;
+  if(P.size===2){const [p1,p2]=[...P.values()];pin={d0:Math.abs(p1[0]-p2[0])||1,a:z.a,b:z.b,c:(p1[0]+p2[0])/2};drag=null;return}
+  const [x]=loc(e);drag={x0:x,a:z.a,b:z.b,i0:idx(x),moved:false}});
+ svg.addEventListener('pointermove',e=>{const [x,y]=loc(e),z=svg._z,g=svg._geo;if(P.has(e.pointerId))P.set(e.pointerId,[x,y]);
+  if(pin&&P.size===2){const [p1,p2]=[...P.values()],d=Math.abs(p1[0]-p2[0])||1,w=(pin.b-pin.a)*pin.d0/d,ci=pin.a+(pin.c-g.L)/(g.R-g.L)*(pin.b-pin.a);setWin(ci-w*(ci-pin.a)/(pin.b-pin.a),ci-w*(ci-pin.a)/(pin.b-pin.a)+w);return}
+  if(drag&&P.size===1){if(Math.abs(x-drag.x0)>4)drag.moved=true;if(drag.moved){if(z.box){const x0=Math.min(drag.x0,x),x1=Math.max(drag.x0,x),br=svg.querySelector('.sbr');br.setAttribute('x',clamp(x0,g.L,g.R));br.setAttribute('width',clamp(x1,g.L,g.R)-clamp(x0,g.L,g.R));svg._hover(x,y);return}
+   const sh=Math.round((drag.x0-x)/g.bw);setWin(drag.a+sh,drag.b+sh);return}}
+  svg._hover&&svg._hover(x,y)});
+ const end=e=>{const z=svg._z;if(drag&&drag.moved&&z.box&&P.size===1){const [x]=loc(e),i1=idx(x),lo=Math.min(drag.i0,i1),hi=Math.max(drag.i0,i1);if(hi-lo>=2){z.box=false;svg.style.cursor='';setWin(z.a+lo,z.a+hi+1)}else sChart(svg,svg._o)}
+  P.delete(e.pointerId);if(P.size<2)pin=null;if(!P.size)drag=null};
+ svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+ svg.addEventListener('pointerleave',()=>{if(P.size)return;['.sgh','.sgl'].forEach(c=>{const el=svg.querySelector(c);el&&el.setAttribute('opacity',0)})});
+ svg.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const z=svg._z,g=svg._geo,[x]=loc(e),ci=z.a+(x-g.L)/(g.R-g.L)*(z.b-z.a),w=(z.b-z.a)*Math.exp(e.deltaY*.01);setWin(ci-w*(ci-z.a)/(z.b-z.a),ci-w*(ci-z.a)/(z.b-z.a)+w)},{passive:false});
+ svg.addEventListener('dblclick',()=>setWin(0,svg._z.N))}
+
+// 量化追蹤：把總分拆成基本面、技術面、籌碼面三段疊起來（三段加起來＝總分）
+const F_GRP={'估值空間':'b','本益比位置':'b','成長動能':'b','券商目標價':'b','殖利率':'b','技術面':'t','法人籌碼':'c'};
+function scoreAt(s,code,i){const P=s.price,d=P.d[i],sl={...s,price:{d:P.d.slice(0,i+1),o:P.o.slice(0,i+1),c:P.c.slice(0,i+1),h:P.h.slice(0,i+1),l:P.l.slice(0,i+1),v:P.v.slice(0,i+1)}};
+ if(s.instD){const I=s.instD;let k=-1;I.d.forEach((x,j)=>{if(x<=d)k=j});const a=Math.max(0,k-9);sl.inst=[];for(let j=a;j<=k;j++)sl.inst.push({d:I.d[j],f:I.f[j],t:I.t[j],de:I.de[j]})}
+ const R=sigCalc(sl,code),W=R.F.reduce((a,f)=>a+f[3],0),G={b:[0,0],t:[0,0],c:[0,0]};R.F.forEach(f=>{const k=F_GRP[f[0]]||'b';G[k][0]+=f[1]*f[3];G[k][1]+=f[3]});
+ const sub=k=>G[k][1]?50+G[k][0]/G[k][1]*25:null,seg=k=>G[k][1]?G[k][1]/W*sub(k):0;
+ return{d,c:P.c[i],score:R.score,sub:{b:sub('b'),t:sub('t'),c:sub('c')},seg:{b:seg('b'),t:seg('t'),c:seg('c')},w:{b:G.b[1]/W,t:G.t[1]/W,c:G.c[1]/W}}}
+function renderQ(s){const el=$('stQ'),n=s.price.c.length,N=Math.min(20,n-60);if(N<1){el.innerHTML='<p class="note">股價資料不足。</p>';return}
+ const D=[];for(let i=n-N;i<n;i++)D.push(scoreAt(s,s.code,i));const w=D.at(-1).w;
+ el.innerHTML=`<div class="strow"><h3>總分走勢（近 ${N} 個交易日）</h3></div><p class="note">長條＝總分拆成三段疊起來：基本面 ×${w.b.toFixed(2)}＋技術面 ×${w.t.toFixed(2)}＋籌碼面 ×${w.c.toFixed(2)}（依各項權重），三段加起來就是當天總分；白線＝收盤價。滑鼠移上去看當天三個分面的原始分數。</p>
+ <svg id="stQC" class="stc" role="img" aria-label="總分走勢圖"></svg><div class="stip" id="stQT"></div>
+ <div class="mlg"><span><i style="background:${SC3.b}"></i>基本面</span><span><i style="background:${SC3.t}"></i>技術面</span><span><i style="background:${SC3.c}"></i>籌碼面</span><span><i class="ln"></i>收盤價</span></div>
+ <h3 style="margin-top:18px">每日分數明細</h3><div class="scroll"><table class="sttbl"><thead><tr><th>日期</th><th>收盤價</th><th>總分</th><th>基本面</th><th>技術面</th><th>籌碼面</th></tr></thead><tbody>${D.slice().reverse().map(x=>`<tr><td>${esc(x.d)}</td><td class="num">${fmt(x.c,pxd(x.c))}</td><td>${hex({score:x.score,label:'總分'})}</td><td class="num" style="color:${SC3.b}">${fmt(x.sub.b)}</td><td class="num" style="color:${SC3.t}">${fmt(x.sub.t)}</td><td class="num" style="color:${SC3.c}">${fmt(x.sub.c)}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">總分規則與「買賣訊號」、自選股相同（見小博士「網站判斷標準與資料來源」）；過去每一天都只用當天以前的股價與法人資料重算，基本面用目前的財報與營收。</p>`;
+ sChart($('stQC'),{x:D.map(x=>x.d),xl:d=>d.slice(5).replace('-','/'),yMin:0,yMax:100,stacks:[{v:D.map(x=>x.seg.b),c:SC3.b},{v:D.map(x=>x.seg.t),c:SC3.t},{v:D.map(x=>x.seg.c),c:SC3.c}],lines:[{v:D.map(x=>x.c),c:'var(--ink)',r:1}],tip:'stQT',
+  tipHtml:i=>{const x=D[i];return`<b>${esc(x.d)}</b>　總分 <b>${x.score}</b>　<span style="color:${SC3.b}">基本 ${fmt(x.sub.b)}</span>　<span style="color:${SC3.t}">技術 ${fmt(x.sub.t)}</span>　<span style="color:${SC3.c}">籌碼 ${x.sub.c==null?'—':fmt(x.sub.c)}</span>　收盤 ${fmt(x.c,pxd(x.c))}`}})}
+
+// 營運雷達：庫存天數、研發費用、合約負債、ROE，各 0–3 分
+const RAX=[['inv','庫存天數'],['rd','研發費用'],['cl','合約負債'],['roe','ROE']];
+function radarData(s){const F=Object.fromEntries((s.fin||[]).map(f=>[f.d,f])),Bq=Object.fromEntries((s.bsq||[]).map(b=>[b.d,b]));
+ const ds=[...new Set([...Object.keys(F),...Object.keys(Bq)])].sort(),py=d=>(+d.slice(0,4)-1)+d.slice(4);
+ const raw=d=>{const f=F[d]||{},b=Bq[d]||{};return{inv:b.inv&&f.cogs?b.inv/Math.abs(f.cogs)*91:null,rd:f.rd!=null?Math.abs(f.rd):null,rdr:f.rd!=null&&f.rev?Math.abs(f.rd)/f.rev*100:null,cl:b.cl??null,roe:f.ni!=null&&b.eq?f.ni*4/b.eq*100:null}};
+ const g=(a,b)=>a!=null&&b?a/b-1:null;
+ return ds.map(d=>{const r=raw(d),p=raw(py(d)),sc={};
+  const gi=g(r.inv,p.inv);sc.inv=r.inv==null||gi==null?null:gi<=-.15?3:gi<=-.05?2:gi<=.05?1:0;
+  const gr=g(r.rd,p.rd);sc.rd=gr==null?null:gr>=.2?3:gr>=.1?2:gr>=0?1:0;
+  const gc=g(r.cl,p.cl);sc.cl=r.cl==null||gc==null?null:gc>=.3?3:gc>=.1?2:gc>=0?1:0;
+  sc.roe=r.roe==null?null:r.roe>=20?3:r.roe>=15?2:r.roe>=10?1:0;
+  const v=Object.values(sc).filter(x=>x!=null);return{d,q:d.slice(0,4)+'/Q'+Math.ceil(+d.slice(5,7)/3),r,sc,tot:v.length?v.reduce((a,b)=>a+b,0):null}}).filter(x=>x.tot!=null)}
+function radarSvg(A,B){const W=360,H=300,cx=W/2,cy=H/2+6,R=105,ang=k=>-Math.PI/2+k*Math.PI/2,pt=(k,v)=>[cx+R*v/3*Math.cos(ang(k)),cy+R*v/3*Math.sin(ang(k))];let g='';
+ for(let lv=1;lv<=3;lv++)g+=`<polygon points="${RAX.map((_,k)=>pt(k,lv).join(',')).join(' ')}" fill="none" stroke="var(--line)"/>`;
+ RAX.forEach(([,t],k)=>{const [x,y]=pt(k,3.55);g+=`<line x1="${cx}" y1="${cy}" x2="${pt(k,3)[0]}" y2="${pt(k,3)[1]}" stroke="var(--line)"/><text x="${x}" y="${y+5}" font-size="14" fill="var(--ink)" text-anchor="middle">${t}</text>`});
+ [[A,'#2f8fe0'],[B,'#f0a830']].forEach(([S,c])=>{if(!S)return;g+=`<polygon points="${RAX.map(([k],i)=>pt(i,S.sc[k]??0).join(',')).join(' ')}" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="2.5"/>`});
+ return`<svg viewBox="0 0 ${W} ${H}" class="radar" role="img" aria-label="營運雷達圖">${g}</svg>`}
+const RAX_NOTE={inv:'庫存天數＝季底存貨 ÷ 當季營業成本 × 91 天；和去年同季比：縮短 15% 以上 3 分、縮短 5–15% 2 分、±5% 內 1 分、拉長 0 分（天數越短代表賣得越快）。',
+ rd:'研發費用和去年同季比：成長 20% 以上 3 分、10–20% 2 分、0–10% 1 分、衰退 0 分（持續加碼研發代表看好未來）。',
+ cl:'合約負債（客戶預付的訂金）和去年同季比：成長 30% 以上 3 分、10–30% 2 分、0–10% 1 分、減少 0 分（訂金增加代表訂單變多）。',
+ roe:'ROE＝單季歸屬母公司淨利 × 4 ÷ 季底股東權益：20% 以上 3 分、15–20% 2 分、10–15% 1 分、10% 以下 0 分。'};
+function renderRadar(s){const el=$('stRadar');if(s.etf){el.innerHTML='<p class="note">ETF 沒有財報，不適用營運雷達。</p>';return}
+ const D=radarData(s);if(!D.length){el.innerHTML='<p class="note">財報資料還在累積中，下次自動更新後出現（需要存貨、研發費用、合約負債與股東權益）。</p>';return}
+ const A=D.at(-2),B=D.at(-1),sub=stSub.radar,ax=RAX.find(a=>a[0]===sub);
+ let body='';
+ if(!ax){body=`<div class="mlg" style="justify-content:center">${A?`<span><i style="background:#2f8fe0"></i>${A.q}</span>`:''}<span><i style="background:#f0a830"></i>${B.q}</span></div>${radarSvg(A,B)}
+  <p class="note" style="text-align:center">最新一季雷達總分 <b style="font-size:18px;color:var(--ink)">${B.tot}</b> / 12${A?`（上一季 ${A.tot}）`:''}</p>`}
+ else{body=`<svg id="stRA" class="stc" role="img" aria-label="${ax[1]}走勢"></svg><div class="stip" id="stRAT"></div><p class="note">${RAX_NOTE[sub]}</p>`}
+ el.innerHTML=`<div class="subtabs" id="stRSub"><button data-r="all" class="${!ax?'on':''}">雷達總分</button>${RAX.map(([k,t])=>`<button data-r="${k}" class="${sub===k?'on':''}">${t}</button>`).join('')}</div>
+ <h3>營運雷達（本季 vs 上季）</h3>${body}
+ <h3 style="margin-top:16px">各季四軸分數</h3><div class="scroll"><table class="sttbl"><thead><tr><th>年季</th>${RAX.map(([k,t])=>`<th title="${esc(RAX_NOTE[k])}">${t}</th>`).join('')}<th>雷達總分</th></tr></thead><tbody>${D.slice().reverse().map(x=>`<tr><td>${x.q}</td>${RAX.map(([k])=>`<td class="num">${x.sc[k]??'—'}</td>`).join('')}<td class="num"><b>${x.tot}</b></td></tr>`).join('')}</tbody></table></div>
+ <p class="note">每軸 0–3 分，四軸加總為雷達總分（滿分 12）。「—」＝該季財報沒有這個項目或沒有去年同季可比較。滑鼠移到欄位名稱上可看評分規則。</p>`;
+ $('stRSub').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;stSub.radar=b.dataset.r;renderRadar(s)};
+ if(ax){const val=x=>sub==='inv'?x.r.inv:sub==='rd'?(x.r.rd!=null?x.r.rd/1e8:null):sub==='cl'?(x.r.cl!=null?x.r.cl/1e8:null):x.r.roe,unit=sub==='inv'?'天':sub==='roe'?'%':'億元';
+  sChart($('stRA'),{x:D.map(x=>x.q),stacks:[{v:D.map(val),c:(v,i)=>['#c7cdd8','#7fb6ff','#2f8fe0','#1b4fb0'][D[i].sc[sub]??0]}],tip:'stRAT',tipHtml:i=>`<b>${D[i].q}</b>　${ax[1]} ${fmt(val(D[i]),1)} ${unit}　得分 <b>${D[i].sc[sub]??'—'}</b>${sub==='rd'&&D[i].r.rdr!=null?`　研發費用率 ${fmt(D[i].r.rdr,1)}%`:''}`})}}
+
+// 預估本益比：每月月底收盤 ÷ 當時推估的今年（或明年）EPS
+function fwdEps(s,ym){const Y=+ym.slice(0,4),cut=(y,m)=>{const t=new Date(y,m-1-2,1);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')};
+ const ce=cut(Y,+ym.slice(5)),cr=(()=>{const t=new Date(Y,+ym.slice(5)-2,1);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')})();
+ const a=annual({...s,eps:s.eps.filter(e=>e[0]<=ce),rev:s.rev.filter(r=>r[0]<=cr)});if(!a)return null;
+ const est=a.rows.filter(r=>r.est),f=y=>{const r=a.rows.find(x=>x.y===y);if(r)return r.eps;const l=est.at(-1);return l?l.eps*(1+a.gE)**(y-l.y):null};return{y0:f(Y),y1:f(Y+1)}}
+function renderPeb(s){const el=$('stPeb');if(s.etf||!s.eps||!s.rev){el.innerHTML='<p class="note">ETF 或沒有財報的股票不適用。</p>';return}
+ const P=s.price,me={};P.d.forEach((d,i)=>me[d.slice(0,7)]=i);const months=Object.keys(me).sort().slice(-60);
+ const R=months.map(m=>{const i=me[m],e=fwdEps(s,m);return{m,c:P.c[i],e0:e?.y0,e1:e?.y1,pe0:e&&e.y0>0?P.c[i]/e.y0:null,pe1:e&&e.y1>0?P.c[i]/e.y1:null}});
+ const key=stSub.pebY==='y0'?'pe0':'pe1',W=R.slice(-stSub.pebN*12),vals=W.map(x=>x[key]).filter(v=>v!=null&&v>0&&v<200);
+ if(vals.length<12){el.innerHTML='<p class="note">EPS 歷史資料還不夠，暫時無法計算預估本益比位階。</p>';return}
+ const mu=vals.reduce((a,b)=>a+b,0)/vals.length,sd=Math.sqrt(vals.reduce((a,b)=>a+(b-mu)**2,0)/vals.length)||1,now=W.at(-1)[key],z=now!=null?(now-mu)/sd:null,lv=MZ.map(k=>mu+k*sd),zi=z!=null?zoneOf(z):2;
+ el.innerHTML=`<div class="strow"><div class="tools" id="stPY"><button data-y="y0" class="${stSub.pebY==='y0'?'on':''}">今年</button><button data-y="y1" class="${stSub.pebY==='y1'?'on':''}">明年</button></div><div class="tools" id="stPN"><button data-n="3" class="${stSub.pebN===3?'on':''}">3 年</button><button data-n="5" class="${stSub.pebN===5?'on':''}">5 年</button></div>
+ <span class="pos" style="color:${ZN[zi][1]};border-color:${ZN[zi][1]}">預估本益比位階：${z==null?'—':ZN[zi][0]+'・'+TZ[zi]+' '+(z>0?'+':'')+z.toFixed(2)}</span></div>
+ <h3>本益比位階走勢圖（預估・${stSub.pebY==='y0'?'今年':'明年'}）</h3><svg id="stPC" class="stc" role="img" aria-label="預估本益比位階走勢圖"></svg><div class="stip" id="stPT"></div>
+ <div class="mlg">${ZN.map((z,i)=>`<span><i style="background:${z[1]}"></i>${z[0]}・${TZ[i]}</span>`).join('')}<span><i class="ln"></i>預估本益比</span></div>
+ <p class="note">五色帶＝近 ${stSub.pebN} 年（${vals.length} 個月）預估本益比的平均 ${mu.toFixed(2)} 倍 ±0.5／±1 個標準差（σ＝${sd.toFixed(2)}），和全站同一套標準、同一組顏色。預估本益比＝月底收盤價 ÷ 當時推估的${stSub.pebY==='y0'?'今年':'明年'} EPS。</p>
+ <h3 style="margin-top:16px">預估 EPS vs 收盤價（近 24 個月）</h3><svg id="stPE" class="stc" role="img" aria-label="預估 EPS 與收盤價"></svg><div class="stip" id="stPET"></div>
+ <div class="mlg"><span><i style="background:#2f8fe0"></i>預估今年 EPS</span><span><i style="background:#f0a830"></i>預估明年 EPS</span><span><i class="ln"></i>收盤價</span></div>
+ <h3 style="margin-top:16px">預估本益比明細（${W.length} 個月）</h3><div class="scroll" style="max-height:420px"><table class="sttbl"><thead><tr><th>年月</th><th>預估今年本益比</th><th>預估明年本益比</th><th>預估今年 EPS</th><th>預估明年 EPS</th><th>收盤價</th></tr></thead><tbody>${W.slice().reverse().map(x=>`<tr><td>${x.m.replace('-','/')}</td><td class="num"><b>${fmt(x.pe0,2)}</b></td><td class="num">${fmt(x.pe1,2)}</td><td class="num">${fmt(x.e0,2)}</td><td class="num">${fmt(x.e1,2)}</td><td class="num">${fmt(x.c,2)}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">網站拿不到法人預估 EPS，這裡用網站自己的推估：今年已公布的季 EPS、月營收用實際數字，其餘用去年同期 ×（1＋成長率）。每個月只用「當時已公布」的財報（季報晚 2 個月、月營收晚 1 個月）避免偷看未來。</p>`;
+ const ed=[-Infinity,...lv,Infinity];
+ sChart($('stPC'),{x:W.map(x=>x.m),xl:m=>m.replace('-','/'),bandsClip:1,bands:ZN.map((z,i)=>({lo:Math.max(ed[i],Math.min(...vals)-sd),hi:Math.min(ed[i+1],Math.max(...vals)+sd),c:z[1],op:.38})),refs:[{v:mu}],lines:[{v:W.map(x=>x[key]!=null&&x[key]>0&&x[key]<200?x[key]:null),c:'var(--ink)',w:2.5,dot:1}],fmtL:v=>v.toFixed(1),tip:'stPT',
+  tipHtml:i=>{const x=W[i],v=x[key],zz=v!=null?(v-mu)/sd:null;return`<b>${x.m.replace('-','/')}</b>　預估本益比 <b>${fmt(v,2)}</b>　${zz==null?'':`<span style="color:${ZN[zoneOf(zz)][1]};font-weight:600">${ZN[zoneOf(zz)][0]} ${zz>0?'+':''}${zz.toFixed(2)}</span>`}　收盤 ${fmt(x.c,2)}`}});
+ const E=R.slice(-24);sChart($('stPE'),{x:E.map(x=>x.m),xl:m=>m.replace('-','/'),stacks:[{v:E.map(x=>x.e0),c:'#2f8fe0',w:.48,off:0,grp:1},{v:E.map(x=>x.e1),c:'#f0a830',w:.48,off:.52,grp:1}],lines:[{v:E.map(x=>x.c),c:'var(--ink)',r:1}],fmtL:v=>v.toFixed(1),tip:'stPET',tipHtml:i=>`<b>${E[i].m.replace('-','/')}</b>　<span style="color:#2f8fe0">今年 EPS ${fmt(E[i].e0,2)}</span>　<span style="color:#f0a830">明年 EPS ${fmt(E[i].e1,2)}</span>　收盤 ${fmt(E[i].c,2)}`});
+ $('stPY').onclick=e=>{const b=e.target.closest('[data-y]');if(b){stSub.pebY=b.dataset.y;renderPeb(s)}};$('stPN').onclick=e=>{const b=e.target.closest('[data-n]');if(b){stSub.pebN=+b.dataset.n;renderPeb(s)}}}
+
+// 撐壓通道：壓力＝近 10 日最高價、支撐＝近 10 日最低價
+function renderCh(s){const el=$('stCh'),P=s.price,n=P.c.length,N=Math.min(20,n-15),K=10;
+ const D=[];for(let i=n-N;i<n;i++){let hi=-Infinity,lo=Infinity;for(let j=i-K+1;j<=i;j++){hi=Math.max(hi,P.h[j]);lo=Math.min(lo,P.l[j])}D.push({d:P.d[i],c:P.c[i],hi,lo,pos:hi>lo?(P.c[i]-lo)/(hi-lo):.5,mid:(hi+lo)/2})}
+ const x=D.at(-1),m5=D.at(-6)||D[0],sl=(x.mid-m5.mid)/m5.mid,dir=sl>.005?['通道上行','↑','var(--up)']:sl<-.005?['通道下行','↓','var(--dn)']:['通道持平','→','var(--mut)'],pz=x.pos;
+ el.innerHTML=`<div class="strow"><h3>撐壓通道 <small class="q">近 ${N} 個交易日</small></h3><span class="pos" style="color:${dir[2]};border-color:${dir[2]}">${dir[0]} ${pz.toFixed(2)} ${dir[1]}</span></div>
+ <svg id="stCC" class="stc" role="img" aria-label="撐壓通道圖"></svg><div class="stip" id="stCT"></div>
+ <div class="mlg"><span><i class="ln"></i>收盤</span><span><i style="background:#1f9a5c"></i>壓力</span><span><i style="background:#e0303f"></i>支撐</span></div>
+ <div class="stat3"><div><span>壓力</span><b style="color:#1f9a5c">${fmt(x.hi,2)}</b></div><div><span>支撐</span><b style="color:#e0303f">${fmt(x.lo,2)}</b></div><div><span>通道位置</span><b>${Math.round(pz*100)}%</b><i class="chbar"><i style="left:${clamp(pz*100,0,100)}%"></i></i></div></div>
+ <p class="note">壓力＝近 ${K} 個交易日最高價、支撐＝近 ${K} 個交易日最低價；通道位置 0%＝貼近支撐、100%＝貼近壓力；通道中線（壓力與支撐的平均）近 5 日上升 0.5% 以上算上行、下跌 0.5% 以上算下行。${x.d.slice(5).replace('-','/')} 收盤 ${fmt(x.c,2)} 位於通道${pz>.67?'上段':pz<.33?'下段':'中段'}。</p>
+ <h3 style="margin-top:16px">撐壓明細</h3><div class="scroll"><table class="sttbl"><thead><tr><th>日期</th><th>收盤價</th><th>壓力</th><th>支撐</th><th>通道位置</th></tr></thead><tbody>${D.slice().reverse().map(r=>`<tr><td>${r.d.slice(5).replace('-','/')}</td><td class="num"><b>${fmt(r.c,2)}</b></td><td class="num" style="color:#1f9a5c">${fmt(r.hi,2)}</td><td class="num" style="color:#e0303f">${fmt(r.lo,2)}</td><td class="num">${Math.round(r.pos*100)}%</td></tr>`).join('')}</tbody></table></div>`;
+ sChart($('stCC'),{x:D.map(r=>r.d),xl:d=>d.slice(5).replace('-','/'),bandsClip:1,yMin:Math.min(...D.map(r=>r.lo))*.995,yMax:Math.max(...D.map(r=>r.hi))*1.005,lines:[{v:D.map(r=>r.hi),c:'#1f9a5c',dash:1,fillTo:1,fill:'#2f8fe0'},{v:D.map(r=>r.lo),c:'#e0303f',dash:1},{v:D.map(r=>r.c),c:'var(--ink)',w:2.5,dot:1}],fmtL:v=>fmt(v,v<100?1:0),tip:'stCT',
+  tipHtml:i=>`<b>${D[i].d}</b>　收盤 <b>${fmt(D[i].c,2)}</b>　<span style="color:#1f9a5c">壓力 ${fmt(D[i].hi,2)}</span>　<span style="color:#e0303f">支撐 ${fmt(D[i].lo,2)}</span>　位置 ${Math.round(D[i].pos*100)}%`})}
+
+// 盈餘：每季 EPS 與三率
+function renderEarn(s){const el=$('stEarn');if(s.etf||!s.eps){el.innerHTML='<p class="note">ETF 沒有 EPS。</p>';return}
+ const E=s.eps.slice(-20),M=Object.fromEntries(s.eps),qn=d=>d.slice(0,4)+'/Q'+Math.ceil(+d.slice(5,7)/3),py=d=>(+d.slice(0,4)-1)+d.slice(4),a=annual(s),F=(s.fin||[]).slice(-12);
+ el.innerHTML=`<h3>每季 EPS（近 ${E.length} 季）</h3><svg id="stEC" class="stc" role="img" aria-label="每季 EPS"></svg><div class="stip" id="stET"></div>
+ <div class="mlg"><span><i style="background:var(--up)"></i>較去年同季成長</span><span><i style="background:var(--dn)"></i>較去年同季衰退</span><span><i style="background:#9aa3b5"></i>無比較</span></div>
+ ${a?`<h3 style="margin-top:16px">年度 EPS（實際＋推估）</h3><div class="eyrs">${a.rows.map(r=>`<div class="${r.est?'est':''}"><span>${r.y}${r.est?' 推估':''}</span><b>${fmt(r.eps,2)}</b></div>`).join('')}</div>`:''}
+ ${F.length?`<h3 style="margin-top:16px">獲利能力（單季）</h3><div class="scroll"><table class="sttbl"><thead><tr><th>年季</th><th>營收（億）</th><th>毛利率</th><th>營益率</th><th>淨利率</th><th>EPS</th></tr></thead><tbody>${F.slice().reverse().map(f=>`<tr><td>${qn(f.d)}</td><td class="num">${fmt(f.rev/1e8,1)}</td><td class="num">${f.rev&&f.gp!=null?fmt(f.gp/f.rev*100,1)+'%':'—'}</td><td class="num">${f.rev&&f.oi!=null?fmt(f.oi/f.rev*100,1)+'%':'—'}</td><td class="num">${f.rev&&f.ni!=null?fmt(f.ni/f.rev*100,1)+'%':'—'}</td><td class="num">${fmt(M[f.d],2)}</td></tr>`).join('')}</tbody></table></div>`:''}
+ <p class="note">EPS 為單季、來自財報；年度推估規則見小博士。</p>`;
+ sChart($('stEC'),{x:E.map(e=>e[0]),xl:qn,stacks:[{v:E.map(e=>e[1]),c:(v,i)=>{const p=M[py(E[i][0])];return p==null?'#9aa3b5':v>=p?'var(--up)':'var(--dn)'}}],fmtL:v=>v.toFixed(1),tip:'stET',
+  tipHtml:i=>{const p=M[py(E[i][0])];return`<b>${qn(E[i][0])}</b>　EPS <b>${fmt(E[i][1],2)}</b>　去年同季 ${fmt(p,2)}${p&&p>0?`（${pct(E[i][1]/p-1)}）`:''}`}})}
+
+// 主力：千張大戶持股比例走勢＋三大法人累計買賣超
+function renderMain(s){const el=$('stMain'),H=s.hold,I=s.instD,sum=k=>{if(!I)return null;const n=I.d.length;return I.f.slice(n-k).reduce((a,b)=>a+b,0)+I.t.slice(n-k).reduce((a,b)=>a+b,0)+I.de.slice(n-k).reduce((a,b)=>a+b,0)};
+ const hk=H&&H.d.length?H.d.length-1:-1;
+ el.innerHTML=`<p class="note">網站拿不到券商分點資料（需付費），這裡用「千張大戶持股比例」（集保結算所，每週）和「三大法人買賣超」觀察大戶動向。</p>
+ <div class="stat3">${[[5,'近 5 日'],[20,'近 20 日'],[60,'近 60 日']].map(([k,t])=>{const v=sum(k);return`<div><span>三大法人 ${t}</span><b class="${cls(v)}">${v==null?'—':(v>0?'+':'')+fmt(v)} 張</b></div>`}).join('')}</div>
+ ${hk>=0?`<h3 style="margin-top:14px">千張大戶 vs 散戶持股比例（近 ${Math.min(52,H.d.length)} 週）</h3><div class="stat3"><div><span>千張大戶</span><b>${fmt(H.big[hk],2)}%</b><small class="${cls(H.big[hk]-H.big[hk-1])}">${hk?'較前週 '+(H.big[hk]-H.big[hk-1]>0?'+':'')+fmt(H.big[hk]-H.big[hk-1],2)+' 個百分點':''}</small></div><div><span>100 張以下散戶</span><b>${fmt(H.small[hk],2)}%</b><small class="${cls(H.small[hk-1]-H.small[hk])}">${hk?'較前週 '+((H.small[hk]-H.small[hk-1]>0?'+':'')+fmt(H.small[hk]-H.small[hk-1],2)+' 個百分點'):''}</small></div><div><span>資料週</span><b>${esc(H.d[hk])}</b></div></div>
+ <svg id="stMH" class="stc" role="img" aria-label="大戶散戶持股比例"></svg><div class="stip" id="stMHT"></div><div class="mlg"><span><i style="background:#e0303f"></i>千張大戶（左軸）</span><span><i style="background:#2f8fe0"></i>散戶（右軸）</span></div><p class="note">大戶比例上升、散戶比例下降，通常代表籌碼往大戶集中。</p>`:'<p class="note">集保持股資料還在累積中。</p>'}`;
+ if(hk>=0){const k0=Math.max(0,H.d.length-52),d=H.d.slice(k0);sChart($('stMH'),{x:d,xl:x=>x.slice(2,7).replace('-','/'),bandsClip:1,yMin:Math.min(...H.big.slice(k0))-.5,yMax:Math.max(...H.big.slice(k0))+.5,lines:[{v:H.big.slice(k0),c:'#e0303f',w:2.5},{v:H.small.slice(k0),c:'#2f8fe0',r:1}],fmtL:v=>v.toFixed(1),fmtR:v=>v.toFixed(1),tip:'stMHT',tipHtml:i=>`<b>${d[i]}</b>　千張大戶 <b>${fmt(H.big[k0+i],2)}%</b>　散戶 ${fmt(H.small[k0+i],2)}%`})}}
+
+// 資券：融資、融券餘額
+function renderMg(s){const el=$('stMg'),M=s.mg;if(!M||!M.d.length){el.innerHTML='<p class="note">融資融券資料下次自動更新後出現。</p>';return}
+ const n=M.d.length,k0=Math.max(0,n-60),d=M.d.slice(k0),pm={};s.price.d.forEach((x,i)=>pm[x]=s.price.c[i]);const r=i=>M.mb[i]?M.sb[i]/M.mb[i]*100:null,L=n-1,ch=(a,k)=>a[L]-a[Math.max(0,L-k)];
+ el.innerHTML=`<div class="stat3"><div><span>融資餘額</span><b>${fmt(M.mb[L])} 張</b><small class="${cls(ch(M.mb,1))}">較前日 ${ch(M.mb,1)>0?'+':''}${fmt(ch(M.mb,1))}　近 20 日 ${ch(M.mb,20)>0?'+':''}${fmt(ch(M.mb,20))}</small></div><div><span>融券餘額</span><b>${fmt(M.sb[L])} 張</b><small class="${cls(ch(M.sb,1))}">較前日 ${ch(M.sb,1)>0?'+':''}${fmt(ch(M.sb,1))}　近 20 日 ${ch(M.sb,20)>0?'+':''}${fmt(ch(M.sb,20))}</small></div><div><span>券資比</span><b>${fmt(r(L),2)}%</b><small>融券餘額 ÷ 融資餘額</small></div></div>
+ <h3 style="margin-top:12px">融資融券餘額（近 ${d.length} 個交易日）</h3><svg id="stMgC" class="stc" role="img" aria-label="融資融券餘額"></svg><div class="stip" id="stMgT"></div>
+ <div class="mlg"><span><i style="background:#f0a830"></i>融資餘額（左軸）</span><span><i style="background:#2f8fe0"></i>融券餘額（右軸）</span></div>
+ <div class="scroll" style="margin-top:12px"><table class="sttbl"><thead><tr><th>日期</th><th>收盤價</th><th>融資餘額</th><th>融資增減</th><th>融券餘額</th><th>融券增減</th><th>券資比</th></tr></thead><tbody>${Array.from({length:Math.min(20,n)},(_,j)=>L-j).map(i=>`<tr><td>${M.d[i].slice(5).replace('-','/')}</td><td class="num">${fmt(pm[M.d[i]],2)}</td><td class="num">${fmt(M.mb[i])}</td><td class="num ${cls(i?M.mb[i]-M.mb[i-1]:0)}">${i?fmt(M.mb[i]-M.mb[i-1]):'—'}</td><td class="num">${fmt(M.sb[i])}</td><td class="num ${cls(i?M.sb[i]-M.sb[i-1]:0)}">${i?fmt(M.sb[i]-M.sb[i-1]):'—'}</td><td class="num">${fmt(r(i),2)}%</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">單位：張。融資增加代表散戶借錢買進變多；融券增加代表放空變多。資料來源：FinMind（證交所／櫃買中心信用交易）。</p>`;
+ sChart($('stMgC'),{x:d,xl:x=>x.slice(5).replace('-','/'),stacks:[{v:M.mb.slice(k0),c:'#f0a830'}],lines:[{v:M.sb.slice(k0),c:'#2f8fe0',r:1,w:2.5}],tip:'stMgT',tipHtml:i=>`<b>${d[i]}</b>　融資 ${fmt(M.mb[k0+i])} 張　融券 ${fmt(M.sb[k0+i])} 張　券資比 ${fmt(r(k0+i),2)}%`})}
+
+function renderNews(s){const el=$('stNews'),N=s.news||[];
+ el.innerHTML=N.length?`<ul class="newsl">${N.map(x=>`<li><a href="${esc(/^https?:/.test(x.u)?x.u:'#')}" target="_blank" rel="noopener">${esc(x.t)}</a><small>${esc(x.d.replace('T',' '))}${x.src?'・'+esc(x.src):''}</small></li>`).join('')}</ul><p class="note">近幾天與這檔股票相關的新聞標題（FinMind 新聞資料，每天更新一次），點標題開啟原文。</p>`:'<p class="note">目前沒有新聞資料，下次自動更新後出現。</p>'}
+
+function renderDiv(s){const el=$('stDiv'),D=(s.divh||[]).slice(-12),last=s.price.c.at(-1);
+ if(!D.length){el.innerHTML=`<p class="note">${s.etf&&s.etfDiv?`近一年配息合計 ${fmt(s.etfDiv,3)} 元。`:''}歷年股利資料下次自動更新後出現。</p>`;return}
+ el.innerHTML=`<h3>歷年股利</h3><svg id="stDC" class="stc" role="img" aria-label="歷年現金股利"></svg><div class="stip" id="stDT"></div>
+ <div class="mlg"><span><i style="background:#f0a830"></i>現金股利（元）</span><span><i style="background:#2f8fe0"></i>股票股利（元）</span></div>
+ <div class="scroll" style="margin-top:12px"><table class="sttbl"><thead><tr><th>股利所屬</th><th>現金股利</th><th>股票股利</th><th>除權息日</th><th>發放日</th><th>以現價算殖利率</th></tr></thead><tbody>${D.slice().reverse().map(x=>`<tr><td>${esc(x.y)}</td><td class="num"><b>${fmt(x.cash,2)}</b></td><td class="num">${x.stock?fmt(x.stock,2):'—'}</td><td>${esc(x.ex||'—')}</td><td>${esc(x.pay||'—')}</td><td class="num">${last?fmt(x.cash/last*100,2)+'%':'—'}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">資料來源：FinMind 股利政策（公開資訊觀測站）。季配息公司每一季列一筆。</p>`;
+ sChart($('stDC'),{x:D.map(x=>x.y),stacks:[{v:D.map(x=>x.cash),c:'#f0a830'},{v:D.map(x=>x.stock),c:'#2f8fe0'}],fmtL:v=>v.toFixed(1),tip:'stDT',tipHtml:i=>`<b>${esc(D[i].y)}</b>　現金 ${fmt(D[i].cash,2)} 元　股票 ${fmt(D[i].stock,2)} 元　除息 ${esc(D[i].ex||'—')}`})}
+
+function renderRt(s){const c=encodeURIComponent(s.code);$('stRtLinks').innerHTML=`<span class="note">免費資料沒有盤中即時報價，這裡顯示最近一個交易日盤後資料。看即時報價：</span><a class="btnl" href="https://mis.twse.com.tw/stock/fibest.jsp?stock=${c}" target="_blank" rel="noopener">證交所即時</a><a class="btnl" href="https://tw.stock.yahoo.com/quote/${c}" target="_blank" rel="noopener">Yahoo 股市</a>`}
+
+const ST_R={q:renderQ,radar:renderRadar,peb:renderPeb,ch:renderCh,rt:renderRt,earn:renderEarn,main:renderMain,mg:renderMg,news:renderNews,div:renderDiv};
+function renderSTab(){document.querySelectorAll('#sTabs [data-st]').forEach(b=>b.classList.toggle('on',b.dataset.st===stTab));
+ document.querySelectorAll('[data-stp]').forEach(p=>p.hidden=p.dataset.stp!==stTab);
+ if(!cur)return;const f=ST_R[stTab];if(f){try{f(cur)}catch(e){console.error(e);const p=document.querySelector(`[data-stp="${stTab}"] .stbody`);if(p)p.innerHTML='<p class="note">這個分頁的資料暫時無法顯示。</p>'}}
+ if(stTab==='rt')draw();if(stTab==='k')drawK()}
+$('sTabs').onclick=e=>{const b=e.target.closest('[data-st]');if(!b)return;stTab=b.dataset.st;try{localStorage.setItem('sb.stab',stTab)}catch(e){}renderSTab()};
+let stW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===stW||!w)return;stW=w;if(cur&&$('sTabs').closest('section').classList.contains('on')&&!['rt','k','rev'].includes(stTab))renderSTab()}).observe($('sTabs'));
 /* 月營收：柱狀＝每月營收；線＝單月年增率、累計年增率（今年 1 月起累計 ÷ 去年同期 − 1） */
 function revCombo(rev){
  const map=Object.fromEntries(rev),l=rev.slice(-12),pk=k=>(+k.slice(0,4)-1)+k.slice(4);
@@ -198,8 +403,8 @@ function trendOf(c){const n=c.length;let sx=0,sy=0,sxx=0,sxy=0;for(let i=0;i<n;i
 function draw(){
  const W=svg.clientWidth||600,H=svg.clientHeight||340;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
  if(!cur){svg.innerHTML='';$('nowBox').hidden=true;$('trendTag').textContent='';$('trendNote').textContent='';return}
- const P=cur.price,n=Math.min(range,P.c.length),c=P.c.slice(-n),v=P.v.slice(-n),ds=P.d.slice(-n);
- const a20=sma(P.c,20).slice(-n),a60=sma(P.c,60).slice(-n);
+ const P=cur.price,len=P.c.length;trZ.n=clamp(Math.round(trZ.n??range),10,len);trZ.end=clamp(Math.round(trZ.end||0),0,len-trZ.n);const n=trZ.n,s0=len-trZ.end-n,c=P.c.slice(s0,s0+n),v=P.v.slice(s0,s0+n),ds=P.d.slice(s0,s0+n);
+ const a20=sma(P.c,20).slice(s0,s0+n),a60=sma(P.c,60).slice(s0,s0+n);
  const all=c.concat($('ma20').checked?a20.filter(x=>x):[],$('ma60').checked?a60.filter(x=>x):[]);
  const mx=Math.max(...all),mn=Math.min(...all),pad=(mx-mn)*.08||1;
  const L=8,R=W-56,T=10,PH=H*.72,VT=H*.78,VH=H-VT-18;
@@ -224,6 +429,7 @@ function draw(){
  const bars=v.map((x,i)=>`<rect x="${X(i)-bw/2}" y="${VT+VH*(1-x/vm)}" width="${bw}" height="${VH*x/vm}" fill="${i&&c[i]<c[i-1]?'var(--dn)':'var(--up)'}" opacity=".45"/>`).join('');
  svg.innerHTML=`<defs><linearGradient id="gf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+bands+g+bars+`<path d="${path(c)}L${X(n-1)},${PH}L${X(0)},${PH}Z" fill="url(#gf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/>`+
  ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+trendSvg+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ rangeZoom(svg,{get:()=>({n:trZ.n,end:trZ.end,len,L,R,def:Math.min(range,len)}),set:(nn,e)=>{trZ.n=nn;trZ.end=e;draw()}});
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.round((e.clientX-r.left-L)/(R-L)*(n-1));if(i<0||i>=n)return;const cx=svg.querySelector('#cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);
   $('tip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　量 ${fmt(v[i])} 張`+(a20[i]?`　<span style="color:#f0a400">MA20 ${fmt(a20[i],1)}</span>`:'')+(a60[i]?`　<span style="color:var(--blue2)">MA60 ${fmt(a60[i],1)}</span>`:'')};
 }
@@ -300,7 +506,7 @@ function kChart(svg,B,o){
    if(P.t==='inst'){const v=inst[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">${narrow?'法人':'三大法人買賣超（張）'}${['f','t','de'].map(k=>`${narrow?' ':'　'}<tspan fill="${INST_COL[k]}">■</tspan>${narrow?INST_NM[k].slice(0,1):' '+INST_NM[k]} <tspan fill="${v&&v[k]>0?'var(--up)':v&&v[k]<0?'var(--dn)':'var(--ink)'}">${v?(v[k]>0?'+':'')+fmt(v[k]):'—'}</tspan>`).join('')}</text>`}
   }
   return t};
- svg.innerHTML=g+xs+`<g class="lab">${lab(n-1)}</g><line class="cx" y1="${kTop}" y2="${H-axisH}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ svg.innerHTML=g+xs+`<g class="lab">${lab(n-1)}</g><line class="cx" y1="${kTop}" y2="${H-axisH}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/><rect class="kbr" x="0" y="${kTop}" width="0" height="${H-axisH-kTop}" fill="var(--b2)" opacity=".18"/><g class="kbox" style="cursor:pointer" transform="translate(${W-58},${kTop+2})"><rect width="54" height="20" rx="5" fill="${st.box?'var(--b2)':'var(--card)'}" stroke="var(--b2)"/><text x="27" y="14" font-size="11" text-anchor="middle" fill="${st.box?'#fff':'var(--b2)'}">⬚ 框選</text></g>`;svg.style.cursor=st.box?'crosshair':'';
  const lg=svg.querySelector('.lab'),cx=svg.querySelector('.cx');
  o.info(b[0].d,b[n-1].d2,n,B.length);
  // 互動：拖曳平移、雙指或 Ctrl＋滾輪縮放、移過去看數值
@@ -308,14 +514,16 @@ function kChart(svg,B,o){
  const show=e=>{const i=idx(e.clientX);if(i<0||i>=n)return;cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);lg.innerHTML=lab(i)};
  const redraw=()=>kChart(svg,B,o),G=svg._g||(svg._g={p:new Map()});
  const zoomAt=(nn,cx0,n0,e0)=>{const r=svg.getBoundingClientRect(),f=clamp(((cx0-r.left)*W/r.width-L)/(R-L),0,1),fromR=e0+n0*(1-f);st.n=clamp(Math.round(nn),Math.min(10,B.length),B.length);st.end=fromR-st.n*(1-f);redraw();o.sync()};
- svg.onpointerdown=e=>{G.p.set(e.pointerId,e.clientX);try{svg.setPointerCapture(e.pointerId)}catch(_){}
+ svg.onpointerdown=e=>{if(e.target.closest('.kbox')){st.box=!st.box;redraw();return}G.p.set(e.pointerId,e.clientX);try{svg.setPointerCapture(e.pointerId)}catch(_){}
+  if(st.box&&G.p.size===1){G.brush={x0:e.clientX,i0:idx(e.clientX)};return}
   if(G.p.size===2){const [a,c]=[...G.p.values()];G.pin={d0:Math.abs(a-c)||1,n0:st.n,e0:st.end,c:(a+c)/2};G.drag=null}
   else{G.drag={x0:e.clientX,e0:st.end,step,moved:false};show(e)}};
  svg.onpointermove=e=>{if(G.p.has(e.pointerId))G.p.set(e.pointerId,e.clientX);
+  if(G.brush){const r=svg.getBoundingClientRect(),f=x=>clamp((x-r.left)*W/r.width,L,R),a=f(Math.min(G.brush.x0,e.clientX)),c=f(Math.max(G.brush.x0,e.clientX)),br=svg.querySelector('.kbr');br.setAttribute('x',a);br.setAttribute('width',c-a);show(e);return}
   if(G.pin&&G.p.size===2){const [a,c]=[...G.p.values()];zoomAt(G.pin.n0*G.pin.d0/(Math.abs(a-c)||1),G.pin.c,G.pin.n0,G.pin.e0);return}
   if(G.drag&&G.p.size===1){const dx=e.clientX-G.drag.x0;if(Math.abs(dx)>4)G.drag.moved=true;if(G.drag.moved){st.end=G.drag.e0+dx/G.drag.step*(W/svg.getBoundingClientRect().width);redraw();o.sync();svg.querySelector('.cx').setAttribute('opacity',0);return}}
   show(e)};
- svg.onpointerup=svg.onpointercancel=e=>{G.p.delete(e.pointerId);if(G.p.size<2)G.pin=null;if(!G.p.size)G.drag=null};
+ svg.onpointerup=svg.onpointercancel=e=>{if(G.brush){const lo=clamp(Math.min(G.brush.i0,idx(e.clientX)),0,n-1),hi=clamp(Math.max(G.brush.i0,idx(e.clientX)),0,n-1);G.brush=null;G.p.delete(e.pointerId);if(hi-lo>=4){const ns=s0+lo,nn=hi-lo+1;st.n=nn;st.end=B.length-ns-nn;st.box=false}redraw();o.sync();return}G.p.delete(e.pointerId);if(G.p.size<2)G.pin=null;if(!G.p.size)G.drag=null};
  svg.onpointerleave=e=>{if(G.p.size)return;cx.setAttribute('opacity',0);lg.innerHTML=lab(n-1)};
  svg.onwheel=e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomAt(st.n*Math.exp(e.deltaY*.01),e.clientX,st.n,st.end)};
 }
@@ -350,7 +558,7 @@ function drawK(){
 }
 new ResizeObserver(()=>drawK()).observe($('kPanel'));
 const ro=new ResizeObserver(draw);ro.observe(svg);
-$('rng').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=+b.dataset.d;[...$('rng').querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));draw()};
+$('rng').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=+b.dataset.d;trZ.n=null;trZ.end=0;[...$('rng').querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));draw()};
 $('ma20').onchange=$('ma60').onchange=draw;
 $('go').onclick=()=>showStock($('q').value);
 $('q').onkeydown=e=>{if(e.key==='Enter')showStock($('q').value)};
@@ -780,10 +988,34 @@ function drawMK(){const svg=$('mK');if(!MK.taiex){svg.innerHTML='';return}
  kChart(svg,B,o);sync();
  $('mKR').onclick=e=>{const t=e.target.closest('button');if(!t)return;const st=MS.K[k];
   if(t.dataset.v){st.n=+t.dataset.v;st.end=0}else if(t.dataset.z==='0')st.end=0;else{const z=+t.dataset.z,c=st.end+st.n/2;st.n=Math.max(10,st.n*z);st.end=c-st.n/2}kChart(svg,B,o);sync()}}
+// 期間型圖表的縮放：拖曳平移、Ctrl／⌘＋滾輪或雙指縮放、框選放大、雙擊還原（g 提供目前的 n／end 與重畫）
+function rangeZoom(svg,g){svg._rg=g;const S=()=>svg._rg.get();
+ let tb=svg.nextElementSibling;while(tb&&tb.id&&tb.classList.contains('stip'))tb=tb.nextElementSibling;
+ if(!svg._rtb){svg._rtb=document.createElement('div');svg._rtb.className='sczt';svg.after(svg._rtb)}
+ const st=S(),zoomed=st.end>0||st.n!==st.def;svg._rtb.innerHTML=`<button data-zz="out" aria-label="縮小">－</button><button data-zz="in" aria-label="放大">＋</button><button data-zz="box" class="${svg._box?'on':''}" title="開啟後在圖上拖曳框選要放大的區間">⬚ 框選</button>${zoomed?'<button data-zz="reset">重設</button>':''}<span class="note">拖曳平移・Ctrl／⌘＋滾輪縮放・雙擊還原</span>`;
+ svg._rtb.onclick=e=>{const b=e.target.closest('[data-zz]');if(!b)return;const k=b.dataset.zz,t=S();if(k==='box'){svg._box=!svg._box;svg.style.cursor=svg._box?'crosshair':'';svg._rg.set(t.n,t.end);return}
+  if(k==='reset')return svg._rg.set(t.def,0);const nn=clamp(Math.round(t.n*(k==='in'?.67:1.5)),10,t.len),c=t.end+t.n/2;svg._rg.set(nn,c-nn/2)};
+ if(svg._rzb)return;svg._rzb=1;const P=new Map();let d=null,pin=null;
+ const fx=e=>{const r=svg.getBoundingClientRect(),vb=svg.viewBox.baseVal;return(e.clientX-r.left)*vb.width/r.width};
+ const frac=x=>{const t=S();return clamp((x-t.L)/(t.R-t.L),0,1)};
+ const set=(n,end)=>{const t=S();n=clamp(Math.round(n),10,t.len);svg._rg.set(n,clamp(Math.round(end),0,t.len-n))};
+ svg.addEventListener('pointerdown',e=>{P.set(e.pointerId,fx(e));try{svg.setPointerCapture(e.pointerId)}catch(_){}const t=S();
+  if(P.size===2){const [a,b]=[...P.values()];pin={d0:Math.abs(a-b)||1,n:t.n,end:t.end,f:frac((a+b)/2)};d=null;return}d={x0:fx(e),n:t.n,end:t.end,moved:false}});
+ svg.addEventListener('pointermove',e=>{if(!P.has(e.pointerId))return;P.set(e.pointerId,fx(e));const t=S();
+  if(pin&&P.size===2){const [a,b]=[...P.values()],nn=pin.n*pin.d0/(Math.abs(a-b)||1);set(nn,pin.end+(pin.n-nn)*(1-pin.f));return}
+  if(d&&P.size===1){const x=fx(e);if(Math.abs(x-d.x0)>4)d.moved=true;if(!d.moved)return;
+   if(svg._box){let br=svg.querySelector('.rzb');if(!br){br=document.createElementNS('http://www.w3.org/2000/svg','rect');br.setAttribute('class','rzb');br.setAttribute('fill','var(--b2)');br.setAttribute('opacity','.18');br.setAttribute('y',0);br.setAttribute('height',svg.viewBox.baseVal.height);svg.appendChild(br)}
+    const a=clamp(Math.min(d.x0,x),t.L,t.R),b=clamp(Math.max(d.x0,x),t.L,t.R);br.setAttribute('x',a);br.setAttribute('width',b-a);return}
+   set(d.n,d.end+(x-d.x0)/(t.R-t.L)*d.n)}});
+ const up=e=>{const t=S();if(d&&d.moved&&svg._box&&P.size===1){const f0=frac(Math.min(d.x0,fx(e))),f1=frac(Math.max(d.x0,fx(e))),nn=Math.round((f1-f0)*t.n);svg._box=false;svg.style.cursor='';if(nn>=10){const right=t.end+t.n*(1-f1);set(nn,right)}else set(t.n,t.end)}
+  P.delete(e.pointerId);if(P.size<2)pin=null;if(!P.size)d=null};
+ svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+ svg.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const t=S(),f=frac(fx(e)),nn=clamp(t.n*Math.exp(e.deltaY*.01),10,t.len);set(nn,t.end+(t.n-nn)*(1-f))},{passive:false});
+ svg.addEventListener('dblclick',()=>{const t=S();set(t.def,0)})}
 function drawMTrend(){const svg=$('mTrend'),T=MK.taiex;if(!T){svg.innerHTML='';return}
  document.querySelectorAll('#mTR button').forEach(b=>b.classList.toggle('on',+b.dataset.n===MS.tr));
  const W=svg.clientWidth||700,H=svg.clientHeight||380;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
- const n=Math.min(MS.tr,T.c.length),c=T.c.slice(-n),ds=T.d.slice(-n),mN=MS.tr>=750?240:60,ma=sma(T.c,mN).slice(-n);
+ const len=T.c.length;MS.trN=clamp(Math.round(MS.trN??MS.tr),10,len);MS.trEnd=clamp(Math.round(MS.trEnd||0),0,len-MS.trN);const n=MS.trN,s0=len-MS.trEnd-n,c=T.c.slice(s0,s0+n),ds=T.d.slice(s0,s0+n),mN=MS.tr>=750?240:60,ma=sma(T.c,mN).slice(s0,s0+n);
  const all=c.concat(ma.filter(x=>x)),mx=Math.max(...all),mn=Math.min(...all),pad=(mx-mn)*.08||1,L=8,R=W-56,Tp=10,B=H-22;
  const X=i=>L+(R-L)*i/(n-1),Y=p=>Tp+(B-Tp)*(1-(p-mn+pad)/(mx-mn+2*pad)),path=a=>a.map((p,i)=>p==null?'':(a[i-1]==null?'M':'L')+X(i).toFixed(1)+','+Y(p).toFixed(1)).join('');
  const ch=c[n-1]/c[0]-1,col=ch>=0?'var(--up)':'var(--dn)';let g='';
@@ -793,9 +1025,10 @@ function drawMTrend(){const svg=$('mTrend'),T=MK.taiex;if(!T){svg.innerHTML='';r
  svg.innerHTML=`<defs><linearGradient id="mgf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+g+
   `<path d="${path(c)}L${X(n-1)},${B}L${X(0)},${B}Z" fill="url(#mgf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/><path d="${path(ma)}" fill="none" stroke="#f0a400" stroke-width="1.5" stroke-dasharray="6 4"/>`+
   `<circle cx="${X(hi)}" cy="${Y(c[hi])}" r="3.5" fill="var(--up)"/><circle cx="${X(lo)}" cy="${Y(c[lo])}" r="3.5" fill="var(--dn)"/><line class="cx" y1="${Tp}" y2="${B}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
- const tip=i=>{$('mTrTip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　成交 ${fmt(T.v.slice(-n)[i])} 億${ma[i]?`　<span style="color:#f0a400">${mN===60?'季線':'年線'} ${fmt(ma[i],0)}</span>`:''}`};tip(n-1);
+ const tip=i=>{$('mTrTip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　成交 ${fmt(T.v[s0+i])} 億${ma[i]?`　<span style="color:#f0a400">${mN===60?'季線':'年線'} ${fmt(ma[i],0)}</span>`:''}`};tip(n-1);
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=clamp(Math.round(((e.clientX-r.left)*W/r.width-L)/(R-L)*(n-1)),0,n-1),cx=svg.querySelector('.cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);tip(i)};
  svg.onpointerleave=()=>{svg.querySelector('.cx').setAttribute('opacity',0);tip(n-1)};
+ rangeZoom(svg,{get:()=>({n:MS.trN,end:MS.trEnd,len,L,R,def:Math.min(MS.tr,len)}),set:(nn,e)=>{MS.trN=nn;MS.trEnd=e;drawMTrend()}});
  $('mTrNote').innerHTML=`${esc(ds[0])} 到 ${esc(ds[n-1])}：從 ${fmt(c[0],0)} 到 ${fmt(c[n-1],0)}，<b class="${cls(ch)}">${pct(ch)}</b>；期間最高 <span class="up">${fmt(c[hi],0)}</span>（${esc(ds[hi])}）、最低 <span class="dn">${fmt(c[lo],0)}</span>（${esc(ds[lo])}）。虛線為${mN===60?' 60 日均線（季線）':' 240 日均線（年線）'}，收盤${c[n-1]>=ma[n-1]?'在線上':'跌破此線'}。`}
 function renderMList(){document.querySelectorAll('#mSTabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===MS.side));
  const L=$('mList'),N=$('mListNote');
@@ -829,7 +1062,7 @@ $('mTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;MS.tab=b.
 $('mSTabs').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.side=b.dataset.s;renderMList()};
 $('mYr').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.yr=+b.dataset.y;renderMarket()};
 $('mKP').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.kp=b.dataset.p;drawMK()};
-$('mTR').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.tr=+b.dataset.n;drawMTrend()};
+$('mTR').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.tr=+b.dataset.n;MS.trN=null;MS.trEnd=0;drawMTrend()};
 $('mList').onclick=e=>{const r=e.target.closest('tr[data-c]');if(r){location.hash='stock';showStock(r.dataset.c);scrollTo(0,0)}};
 let mkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===mkW||!w)return;mkW=w;if(MK&&$('mPE').closest('section').classList.contains('on'))renderMarket()}).observe($('mPE').closest('.mgrid'));
 
@@ -972,10 +1205,10 @@ $('gList').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.g
 let gkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===gkW||!w)return;gkW=w;if(GR&&GS.sel&&$('gK').closest('section').classList.contains('on')){const g=GR.groups.find(x=>x.id===GS.sel);if(g)drawGK(g)}}).observe($('gKP'));
 
 /* ---------- 小博士：主題區塊可自由編輯、新增、刪除 ---------- */
-const LEARN_DEF=[{"k": "method", "t": "網站判斷標準與資料來源", "h": "<p class=\"note\">以下是這個網站裡每一個數字、分數與判斷的來源和規則。所有資料都是每個交易日盤後由程式自動抓取、自動計算；推估值是照固定公式外推，不是法人預估，只供參考。</p>\n<h4>一、資料從哪裡來</h4><div class=\"flow\"><div class=\"fsrc\"><span>FinMind</span><small>個股股價、本益比、殖利率、月營收、EPS、法人、配息</small></div><div class=\"fsrc\"><span>證交所／櫃買中心</span><small>大盤、類股、族群、月營收彙總</small></div><div class=\"fsrc\"><span>集保結算所</span><small>大戶／散戶持股（每週）</small></div><div class=\"farr\">每個交易日盤後自動更新 ➜</div><div class=\"fdst\">Snowball</div></div>\n<ul class=\"ltbl\">\n<li><span>個股資料</span>股價、本益比、殖利率、月營收、每季 EPS、三大法人買賣超、配息：FinMind 開放資料（源頭為證交所、櫃買中心與公開資訊觀測站）。</li>\n<li><span>集保持股</span>千張大戶／散戶持股比例：集保結算所開放資料，每週更新。</li>\n<li><span>大盤</span>加權指數、成交金額、各類股指數、個股本益比：證交所開放資料；指數歷史日線：FinMind。</li>\n<li><span>族群</span>上市＋上櫃全部公司的行情、產業別、股數、法人與融資券：證交所、櫃買中心開放資料；高成長股用兩者公布的月營收彙總表。</li>\n<li><span>更新時間</span>每個交易日盤後自動更新，頁面上方會顯示最後更新時間。</li>\n</ul>\n<h4>二、股價與漲跌幅</h4>\n<ul class=\"ltbl\">\n<li><span>股價</span>最近一個交易日的收盤價。</li>\n<li><span>漲跌幅</span>今日收盤 ÷ 前一日收盤 − 1；漲幅達 9.5% 以上標示漲停、跌幅達 9.5% 以上標示跌停。</li>\n</ul>\n<h4>三、總分（0～100 分）怎麼算</h4>\n<p><b>各項權重</b></p><div class=\"wbars\"><div><span>估值空間</span><i style=\"width:100%\"></i><b>×1.4</b></div><div><span>本益比位置</span><i style=\"width:86%\"></i><b>×1.2</b></div><div><span>成長動能</span><i style=\"width:86%\"></i><b>×1.2</b></div><div><span>技術面</span><i style=\"width:71%\"></i><b>×1.0</b></div><div><span>券商目標價*</span><i style=\"width:71%\"></i><b>×1.0</b></div><div><span>法人籌碼</span><i style=\"width:64%\"></i><b>×0.9</b></div></div><p class=\"note\">* 券商目標價只有自己輸入時才計入。每項先打 −2～+2 分，加權平均後：總分＝50 ＋ 加權平均 × 25。</p>\n<ul class=\"ltbl\">\n<li><span>估值空間 ×1.4</span>合理價＝明年推估 EPS × 近幾年平均本益比。合理價比現價高 20% 以上 +2、高 8～20% +1、−5%～+8% 0、低 5～15% −1、低 15% 以上 −2。</li>\n<li><span>本益比位置 ×1.2</span>目前本益比和近幾年平均比較：低 20% 以上 +2、低 7～20% +1、−7%～+10% 0、高 10～25% −1、高 25% 以上 −2。</li>\n<li><span>成長動能 ×1.2</span>兩半相加。①近三個月營收平均年增率：＞15% +1、＞0% +0.5、＞−10% −0.5、其餘 −1。②EPS 推估年成長率：＞10% +1、＞2% +0.5、＞−3% −0.5、其餘 −1。</li>\n<li><span>技術面 ×1.0</span>收盤在月線（20 日）之上 +0.5、之下 −0.5；在季線（60 日）之上 +0.5、之下 −0.5；月線高於季線 +0.5、低於 −0.5；RSI＞75 −0.5、＜25 +0.5；K＞D +0.25、否則 −0.25；合計最多 ±2。</li>\n<li><span>法人籌碼 ×0.9</span>近期三大法人合計買賣超 ÷ 同期成交量：＞6% +2、＞1.5% +1、±1.5% 之間 0、＜−1.5% −1、＜−6% −2。</li>\n<li><span>券商目標價 ×1.0</span>只有自己在「買賣訊號」頁輸入目標價才算，級距和估值空間相同。</li>\n<li><span>ETF</span>沒有財報，不算估值與成長；改看殖利率 ×0.8（＞5% +1、＞3% +0.5，其餘 0），加上技術面與法人籌碼。</li>\n</ul>\n<div class=\"sbar\"><div style=\"flex:30;background:#5d667a\">不值得投資<small>0–29</small></div><div style=\"flex:20;background:#1f9a5c\">建議賣出<small>30–49</small></div><div style=\"flex:20;background:#e6a817\">中立<small>50–69</small></div><div style=\"flex:30;background:#e0303f\">建議買進<small>70–100</small></div></div>\n<h4>四、本益比位階</h4><div class=\"zs\"><div class=\"zs-row\"><div class=\"zs-seg\" style=\"background:var(--b1)\"><b>便宜</b><small>過冷</small></div><div class=\"zs-seg\" style=\"background:var(--b2)\"><b>低估</b><small>低溫</small></div><div class=\"zs-seg\" style=\"background:var(--b3)\"><b>合理</b><small>正常</small></div><div class=\"zs-seg\" style=\"background:var(--b4)\"><b>偏貴</b><small>微熱</small></div><div class=\"zs-seg\" style=\"background:var(--b5)\"><b>昂貴</b><small>過熱</small></div></div><div class=\"zs-tk\"><span style=\"left:20%\">−1.0</span><span style=\"left:40%\">−0.5</span><span style=\"left:60%\">+0.5</span><span style=\"left:80%\">+1.0</span></div><p class=\"zs-cap\">全站同一套：大盤、個股、族群都用這五區</p></div>\n<ul class=\"ltbl\">\n<li><span>個股</span>用近五年每日本益比。位階＝（目前本益比 − 平均）÷ 標準差；標準差用第 80 與第 20 百分位的差 ÷ 1.683 估算（常態分配下剛好是一個標準差），比較不受極端值影響。虧損或 ETF 不計算。</li>\n<li><span>大盤</span>取市值前 30 大上市公司，每月月底算一次：30 檔合計市值 ÷ 30 檔合計近四季獲利；再和近 N 年（可在大盤頁切換）的平均與標準差比較。</li>\n<li><span>判斷標準</span>全站（大盤、個股、族群）同一套：＞1 昂貴、0.5～1 偏貴、−0.5～0.5 合理、−1～−0.5 低估、＜−1 便宜；顏色和大盤溫度計一一對應：過熱、微熱、正常、低溫、過冷。</li>\n</ul>\n<h4>五、殖利率</h4>\n<ul class=\"ltbl\">\n<li><span>個股</span>證交所公布的殖利率（近一年現金股利 ÷ 股價）。</li>\n<li><span>ETF</span>除息交易日落在近一年內的現金配息合計 ÷ 目前股價。</li>\n</ul>\n<h4>六、獲利動能</h4>\n<ul class=\"ltbl\">\n<li><span>算法</span>近四季 EPS 合計和前四季合計比較，分成六種動能方向（見「動能方向」主題）；數字是變化幅度（%），由虧轉盈、由盈轉虧不顯示數字。</li>\n</ul>\n<h4>七、推估 EPS 與營收（今年／明年）</h4>\n<ul class=\"ltbl\">\n<li><span>過去三年</span>用實際的季報 EPS 與月營收加總。</li>\n<li><span>成長率</span>EPS：近四季比前四季的成長率，限制在 −20%～+30% 之間再打七折。營收：近 12 個月比前 12 個月，限制在 −20%～+35% 之間再打七折。資料不足時一律用 3%。</li>\n<li><span>今年</span>已公布的季 EPS、月營收用實際數字，還沒公布的用「去年同期 ×（1＋成長率）」補上。</li>\n<li><span>明年</span>今年推估 ×（1＋成長率）。</li>\n<li><span>顏色</span>紅色↑＝推估比前一年成長，綠色↓＝推估衰退。</li>\n</ul>\n<h4>八、月營收達成率</h4>\n<ul class=\"ltbl\">\n<li><span>算法</span>最新一個月營收 ÷〔去年同月營收 ×（1＋營收推估成長率）〕× 100。</li>\n<li><span>判斷</span>105 以上優於預期、95～105 符合預期、95 以下低於預期；最新月營收是近年最高時另外標「月營收創新高」。</li>\n</ul>\n<h4>九、族群「主題」分頁</h4>\n<ul class=\"ltbl\">\n<li><span>概念股</span>AI、機器人、矽光子、低軌衛星、CPO 是人工整理的名單。</li>\n<li><span>產業龍頭</span>每個產業挑最新收盤市值最大的一家。</li>\n<li><span>高成長股</span>今年累計營收年增 ≥ 25%、最新月營收年增 ≥ 20%、最新月營收 ≥ 1 億元，依累計年增率取前 40 名。</li>\n</ul>"}, {"k": "mom", "t": "動能方向", "h": "<p>比較<b>近四季 EPS 合計</b>和<b>前四季 EPS 合計</b>，依正負與增減分成六種方向：</p>\n<div class=\"mgrid\">\n<div class=\"mcard g\"><div class=\"mbars\"><i style=\"height:50%\"></i><i style=\"height:85%\"></i></div><b>獲利擴大</b><small>前後都賺錢，近四季賺更多</small></div>\n<div class=\"mcard g\"><div class=\"mbars neg\"><i style=\"height:85%\"></i><i style=\"height:40%\"></i></div><b>虧損縮小</b><small>前後都虧錢，近四季虧比較少</small></div>\n<div class=\"mcard g\"><div class=\"mbars\"><i class=\"n\" style=\"height:45%\"></i><i style=\"height:70%\"></i></div><b>由虧轉盈</b><small>前四季虧錢，近四季賺錢</small></div>\n<div class=\"mcard b\"><div class=\"mbars\"><i style=\"height:85%\"></i><i style=\"height:50%\"></i></div><b>獲利下修</b><small>前後都賺錢，近四季賺比較少</small></div>\n<div class=\"mcard b\"><div class=\"mbars neg\"><i style=\"height:40%\"></i><i style=\"height:85%\"></i></div><b>虧損擴大</b><small>前後都虧錢，近四季虧更多</small></div>\n<div class=\"mcard b\"><div class=\"mbars\"><i style=\"height:70%\"></i><i class=\"n\" style=\"height:45%\"></i></div><b>由盈轉虧</b><small>前四季賺錢，近四季虧錢</small></div>\n</div>\n<div class=\"mleg\"><span><i class=\"p\"></i>前四季</span><span><i class=\"c\"></i>近四季</span><span><i class=\"nn\"></i>虧損</span></div>\n<div class=\"lgrid\"><div class=\"lgood\"><b>上排：營運成長 → 可以研究</b><small>自選股「獲利動能」欄以紅色標示</small></div><div class=\"lbad\"><b>下排：營運走下坡 → 建議先避開</b><small>自選股「獲利動能」欄以綠色標示</small></div></div>"}, {"k": "pe-mkt", "t": "本益比位階：判斷大盤多空", "h": "<p><b>本益比位階</b>＝（目前本益比 − 近 5 年平均）÷ 標準差，表示目前本益比偏離平均幾個標準差。</p>\n<div class=\"zs\"><div class=\"zs-row\"><div class=\"zs-seg\" style=\"background:var(--b1)\"><b>便宜</b><small>過冷</small></div><div class=\"zs-seg\" style=\"background:var(--b2)\"><b>低估</b><small>低溫</small></div><div class=\"zs-seg\" style=\"background:var(--b3)\"><b>合理</b><small>正常</small></div><div class=\"zs-seg\" style=\"background:var(--b4)\"><b>偏貴</b><small>微熱</small></div><div class=\"zs-seg\" style=\"background:var(--b5)\"><b>昂貴</b><small>過熱</small></div></div><div class=\"zs-tk\"><span style=\"left:20%\">−1.0</span><span style=\"left:40%\">−0.5</span><span style=\"left:60%\">+0.5</span><span style=\"left:80%\">+1.0</span></div><p class=\"zs-cap\">大盤本益比位階　→　顏色與「大盤」頁溫度計、本益比色帶圖一一對應</p></div>\n<ul class=\"ltbl\">\n<li><span style=\"color:var(--b5)\">＞ +1.0</span>大盤昂貴，留意風險</li>\n<li><span style=\"color:var(--b4)\">+0.5 ～ +1.0</span>大盤偏貴</li>\n<li><span style=\"color:var(--b3)\">−0.5 ～ +0.5</span>大盤合理</li>\n<li><span style=\"color:var(--b2)\">−1.0 ～ −0.5</span>大盤低估</li>\n<li><span style=\"color:var(--b1)\">＜ −1.0</span>大盤便宜，留意機會</li>\n</ul>\n<p class=\"note\">資料：市值前 30 大上市公司的合計市值 ÷ 合計近四季獲利，每月一點（證交所資料）。</p>"}, {"k": "pe-stk", "t": "本益比位階：判斷個股價位", "h": "<div class=\"zs\"><div class=\"zs-row\"><div class=\"zs-seg\" style=\"background:var(--b1)\"><b>便宜</b><small>過冷</small></div><div class=\"zs-seg\" style=\"background:var(--b2)\"><b>低估</b><small>低溫</small></div><div class=\"zs-seg\" style=\"background:var(--b3)\"><b>合理</b><small>正常</small></div><div class=\"zs-seg\" style=\"background:var(--b4)\"><b>偏貴</b><small>微熱</small></div><div class=\"zs-seg\" style=\"background:var(--b5)\"><b>昂貴</b><small>過熱</small></div></div><div class=\"zs-tk\"><span style=\"left:20%\">−1.0</span><span style=\"left:40%\">−0.5</span><span style=\"left:60%\">+0.5</span><span style=\"left:80%\">+1.0</span></div><p class=\"zs-cap\">個股本益比位階：和大盤同一套標準、同一組顏色</p></div>\n<p><b>實戰經驗：位階越高越要保守</b></p>\n<div class=\"ladder\">\n<div style=\"--c:var(--b5)\"><span>＞ 3</span><b>賣出</b></div>\n<div style=\"--c:var(--b5)\"><span>＞ 2</span><b>不買</b></div>\n<div style=\"--c:var(--b4)\"><span>1 ～ 2</span><b>搭配大盤判斷</b><small>個股位階 ＞ 大盤 → 相對貴，不買；個股 ＜ 大盤 → 相對便宜，找買點</small></div>\n<div style=\"--c:var(--b3)\"><span>＜ 1</span><b>找買點</b></div>\n<div style=\"--c:var(--b1)\"><span>＜ 0</span><b>留意價值低估</b></div>\n</div>"}, {"k": "hold", "t": "持股水位", "h": "<div class=\"callout\"><b>每月檢視一次持股水位</b><span>持股水位可依自己的風險偏好設定，本頁數值僅供參考。</span></div>\n<p class=\"note\">按「編輯」可以把自己的持股水位規則寫在這裡。</p>"}];
+const LEARN_DEF=[{"k": "method", "t": "網站判斷標準與資料來源", "h": "<p class=\"note\">以下是這個網站裡每一個數字、分數與判斷的來源和規則。所有資料都是每個交易日盤後由程式自動抓取、自動計算；推估值是照固定公式外推，不是法人預估，只供參考。</p>\n<h4>一、資料從哪裡來</h4><div class=\"flow\"><div class=\"fsrc\"><span>FinMind</span><small>個股股價、本益比、殖利率、月營收、EPS、法人、配息</small></div><div class=\"fsrc\"><span>證交所／櫃買中心</span><small>大盤、類股、族群、月營收彙總</small></div><div class=\"fsrc\"><span>集保結算所</span><small>大戶／散戶持股（每週）</small></div><div class=\"farr\">每個交易日盤後自動更新 ➜</div><div class=\"fdst\">Snowball</div></div>\n<ul class=\"ltbl\">\n<li><span>個股資料</span>股價、本益比、殖利率、月營收、每季 EPS、三大法人買賣超、配息：FinMind 開放資料（源頭為證交所、櫃買中心與公開資訊觀測站）。</li>\n<li><span>集保持股</span>千張大戶／散戶持股比例：集保結算所開放資料，每週更新。</li>\n<li><span>大盤</span>加權指數、成交金額、各類股指數、個股本益比：證交所開放資料；指數歷史日線：FinMind。</li>\n<li><span>族群</span>上市＋上櫃全部公司的行情、產業別、股數、法人與融資券：證交所、櫃買中心開放資料；高成長股用兩者公布的月營收彙總表。</li>\n<li><span>更新時間</span>每個交易日盤後自動更新，頁面上方會顯示最後更新時間。</li>\n</ul>\n<h4>二、股價與漲跌幅</h4>\n<ul class=\"ltbl\">\n<li><span>股價</span>最近一個交易日的收盤價。</li>\n<li><span>漲跌幅</span>今日收盤 ÷ 前一日收盤 − 1；漲幅達 9.5% 以上標示漲停、跌幅達 9.5% 以上標示跌停。</li>\n</ul>\n<h4>三、總分（0～100 分）怎麼算</h4>\n<p><b>各項權重</b></p><div class=\"wbars\"><div><span>估值空間</span><i style=\"width:100%\"></i><b>×1.4</b></div><div><span>本益比位置</span><i style=\"width:86%\"></i><b>×1.2</b></div><div><span>成長動能</span><i style=\"width:86%\"></i><b>×1.2</b></div><div><span>技術面</span><i style=\"width:71%\"></i><b>×1.0</b></div><div><span>券商目標價*</span><i style=\"width:71%\"></i><b>×1.0</b></div><div><span>法人籌碼</span><i style=\"width:64%\"></i><b>×0.9</b></div></div><p class=\"note\">* 券商目標價只有自己輸入時才計入。每項先打 −2～+2 分，加權平均後：總分＝50 ＋ 加權平均 × 25。</p>\n<ul class=\"ltbl\">\n<li><span>估值空間 ×1.4</span>合理價＝明年推估 EPS × 近幾年平均本益比。合理價比現價高 20% 以上 +2、高 8～20% +1、−5%～+8% 0、低 5～15% −1、低 15% 以上 −2。</li>\n<li><span>本益比位置 ×1.2</span>目前本益比和近幾年平均比較：低 20% 以上 +2、低 7～20% +1、−7%～+10% 0、高 10～25% −1、高 25% 以上 −2。</li>\n<li><span>成長動能 ×1.2</span>兩半相加。①近三個月營收平均年增率：＞15% +1、＞0% +0.5、＞−10% −0.5、其餘 −1。②EPS 推估年成長率：＞10% +1、＞2% +0.5、＞−3% −0.5、其餘 −1。</li>\n<li><span>技術面 ×1.0</span>收盤在月線（20 日）之上 +0.5、之下 −0.5；在季線（60 日）之上 +0.5、之下 −0.5；月線高於季線 +0.5、低於 −0.5；RSI＞75 −0.5、＜25 +0.5；K＞D +0.25、否則 −0.25；合計最多 ±2。</li>\n<li><span>法人籌碼 ×0.9</span>近期三大法人合計買賣超 ÷ 同期成交量：＞6% +2、＞1.5% +1、±1.5% 之間 0、＜−1.5% −1、＜−6% −2。</li>\n<li><span>券商目標價 ×1.0</span>只有自己在「買賣訊號」頁輸入目標價才算，級距和估值空間相同。</li>\n<li><span>ETF</span>沒有財報，不算估值與成長；改看殖利率 ×0.8（＞5% +1、＞3% +0.5，其餘 0），加上技術面與法人籌碼。</li>\n</ul>\n<div class=\"sbar\"><div style=\"flex:30;background:#5d667a\">不值得投資<small>0–29</small></div><div style=\"flex:20;background:#1f9a5c\">建議賣出<small>30–49</small></div><div style=\"flex:20;background:#e6a817\">中立<small>50–69</small></div><div style=\"flex:30;background:#e0303f\">建議買進<small>70–100</small></div></div>\n<h4>四、本益比位階</h4><div class=\"zs\"><div class=\"zs-row\"><div class=\"zs-seg\" style=\"background:var(--b1)\"><b>便宜</b><small>過冷</small></div><div class=\"zs-seg\" style=\"background:var(--b2)\"><b>低估</b><small>低溫</small></div><div class=\"zs-seg\" style=\"background:var(--b3)\"><b>合理</b><small>正常</small></div><div class=\"zs-seg\" style=\"background:var(--b4)\"><b>偏貴</b><small>微熱</small></div><div class=\"zs-seg\" style=\"background:var(--b5)\"><b>昂貴</b><small>過熱</small></div></div><div class=\"zs-tk\"><span style=\"left:20%\">−1.0</span><span style=\"left:40%\">−0.5</span><span style=\"left:60%\">+0.5</span><span style=\"left:80%\">+1.0</span></div><p class=\"zs-cap\">全站同一套：大盤、個股、族群都用這五區</p></div>\n<ul class=\"ltbl\">\n<li><span>個股</span>用近五年每日本益比。位階＝（目前本益比 − 平均）÷ 標準差；標準差用第 80 與第 20 百分位的差 ÷ 1.683 估算（常態分配下剛好是一個標準差），比較不受極端值影響。虧損或 ETF 不計算。</li>\n<li><span>大盤</span>取市值前 30 大上市公司，每月月底算一次：30 檔合計市值 ÷ 30 檔合計近四季獲利；再和近 N 年（可在大盤頁切換）的平均與標準差比較。</li>\n<li><span>判斷標準</span>全站（大盤、個股、族群）同一套：＞1 昂貴、0.5～1 偏貴、−0.5～0.5 合理、−1～−0.5 低估、＜−1 便宜；顏色和大盤溫度計一一對應：過熱、微熱、正常、低溫、過冷。</li>\n</ul>\n<h4>五、殖利率</h4>\n<ul class=\"ltbl\">\n<li><span>個股</span>證交所公布的殖利率（近一年現金股利 ÷ 股價）。</li>\n<li><span>ETF</span>除息交易日落在近一年內的現金配息合計 ÷ 目前股價。</li>\n</ul>\n<h4>六、獲利動能</h4>\n<ul class=\"ltbl\">\n<li><span>算法</span>近四季 EPS 合計和前四季合計比較，分成六種動能方向（見「動能方向」主題）；數字是變化幅度（%），由虧轉盈、由盈轉虧不顯示數字。</li>\n</ul>\n<h4>七、推估 EPS 與營收（今年／明年）</h4>\n<ul class=\"ltbl\">\n<li><span>過去三年</span>用實際的季報 EPS 與月營收加總。</li>\n<li><span>成長率</span>EPS：近四季比前四季的成長率，限制在 −20%～+30% 之間再打七折。營收：近 12 個月比前 12 個月，限制在 −20%～+35% 之間再打七折。資料不足時一律用 3%。</li>\n<li><span>今年</span>已公布的季 EPS、月營收用實際數字，還沒公布的用「去年同期 ×（1＋成長率）」補上。</li>\n<li><span>明年</span>今年推估 ×（1＋成長率）。</li>\n<li><span>顏色</span>紅色↑＝推估比前一年成長，綠色↓＝推估衰退。</li>\n</ul>\n<h4>八、月營收達成率</h4>\n<ul class=\"ltbl\">\n<li><span>算法</span>最新一個月營收 ÷〔去年同月營收 ×（1＋營收推估成長率）〕× 100。</li>\n<li><span>判斷</span>105 以上優於預期、95～105 符合預期、95 以下低於預期；最新月營收是近年最高時另外標「月營收創新高」。</li>\n</ul>\n<h4>九、族群「主題」分頁</h4>\n<ul class=\"ltbl\">\n<li><span>概念股</span>AI、機器人、矽光子、低軌衛星、CPO 是人工整理的名單。</li>\n<li><span>產業龍頭</span>每個產業挑最新收盤市值最大的一家。</li>\n<li><span>高成長股</span>今年累計營收年增 ≥ 25%、最新月營收年增 ≥ 20%、最新月營收 ≥ 1 億元，依累計年增率取前 40 名。</li>\n</ul><h4>十、個股研究各分頁</h4>\n<ul class=\"ltbl\">\n<li><span>量化追蹤</span>近 20 個交易日每天的總分，拆成基本面（估值空間、本益比位置、成長動能、券商目標價）、技術面、籌碼面三段，依各項權重疊起來，三段加總就是當天總分。過去每一天只用當天以前的股價與法人資料重算。</li>\n<li><span>營運雷達</span>四軸各 0～3 分、滿分 12：庫存天數（季底存貨 ÷ 當季營業成本 × 91 天，和去年同季比縮短越多分數越高）、研發費用（和去年同季比成長越多越高）、合約負債（客戶預付訂金，和去年同季比增加越多越高）、ROE（單季淨利 × 4 ÷ 股東權益，20% 以上 3 分、15～20% 2 分、10～15% 1 分）。</li>\n<li><span>本益比位階</span>預估本益比＝月底收盤價 ÷ 當時推估的今年（或明年）EPS；五色帶＝近 3 或 5 年的平均 ±0.5／±1 個標準差，和全站同一套標準。只用當時已公布的財報（季報晚 2 個月、月營收晚 1 個月）。</li>\n<li><span>撐壓通道</span>壓力＝近 10 個交易日最高價、支撐＝近 10 個交易日最低價；通道位置 0%＝貼近支撐、100%＝貼近壓力；通道中線近 5 日上升 0.5% 以上算上行、下跌 0.5% 以上算下行。</li>\n<li><span>主力</span>券商分點資料需付費，改用集保千張大戶持股比例（每週）與三大法人近 5／20／60 日累計買賣超。</li>\n<li><span>資券</span>融資、融券餘額（張）與券資比＝融券餘額 ÷ 融資餘額。</li>\n<li><span>即時</span>免費資料沒有盤中報價，顯示最近一個交易日盤後資料，並提供證交所、Yahoo 即時報價連結。</li>\n<li><span>圖表操作</span>拖曳平移、Ctrl／⌘＋滾輪或雙指縮放、按「⬚ 框選」後拖曳選出區間放大、雙擊還原。</li>\n</ul>"}, {"k": "mom", "t": "動能方向", "h": "<p>比較<b>近四季 EPS 合計</b>和<b>前四季 EPS 合計</b>，依正負與增減分成六種方向：</p>\n<div class=\"mgrid\">\n<div class=\"mcard g\"><div class=\"mbars\"><i style=\"height:50%\"></i><i style=\"height:85%\"></i></div><b>獲利擴大</b><small>前後都賺錢，近四季賺更多</small></div>\n<div class=\"mcard g\"><div class=\"mbars neg\"><i style=\"height:85%\"></i><i style=\"height:40%\"></i></div><b>虧損縮小</b><small>前後都虧錢，近四季虧比較少</small></div>\n<div class=\"mcard g\"><div class=\"mbars\"><i class=\"n\" style=\"height:45%\"></i><i style=\"height:70%\"></i></div><b>由虧轉盈</b><small>前四季虧錢，近四季賺錢</small></div>\n<div class=\"mcard b\"><div class=\"mbars\"><i style=\"height:85%\"></i><i style=\"height:50%\"></i></div><b>獲利下修</b><small>前後都賺錢，近四季賺比較少</small></div>\n<div class=\"mcard b\"><div class=\"mbars neg\"><i style=\"height:40%\"></i><i style=\"height:85%\"></i></div><b>虧損擴大</b><small>前後都虧錢，近四季虧更多</small></div>\n<div class=\"mcard b\"><div class=\"mbars\"><i style=\"height:70%\"></i><i class=\"n\" style=\"height:45%\"></i></div><b>由盈轉虧</b><small>前四季賺錢，近四季虧錢</small></div>\n</div>\n<div class=\"mleg\"><span><i class=\"p\"></i>前四季</span><span><i class=\"c\"></i>近四季</span><span><i class=\"nn\"></i>虧損</span></div>\n<div class=\"lgrid\"><div class=\"lgood\"><b>上排：營運成長 → 可以研究</b><small>自選股「獲利動能」欄以紅色標示</small></div><div class=\"lbad\"><b>下排：營運走下坡 → 建議先避開</b><small>自選股「獲利動能」欄以綠色標示</small></div></div>"}, {"k": "pe-mkt", "t": "本益比位階：判斷大盤多空", "h": "<p><b>本益比位階</b>＝（目前本益比 − 近 5 年平均）÷ 標準差，表示目前本益比偏離平均幾個標準差。</p>\n<div class=\"zs\"><div class=\"zs-row\"><div class=\"zs-seg\" style=\"background:var(--b1)\"><b>便宜</b><small>過冷</small></div><div class=\"zs-seg\" style=\"background:var(--b2)\"><b>低估</b><small>低溫</small></div><div class=\"zs-seg\" style=\"background:var(--b3)\"><b>合理</b><small>正常</small></div><div class=\"zs-seg\" style=\"background:var(--b4)\"><b>偏貴</b><small>微熱</small></div><div class=\"zs-seg\" style=\"background:var(--b5)\"><b>昂貴</b><small>過熱</small></div></div><div class=\"zs-tk\"><span style=\"left:20%\">−1.0</span><span style=\"left:40%\">−0.5</span><span style=\"left:60%\">+0.5</span><span style=\"left:80%\">+1.0</span></div><p class=\"zs-cap\">大盤本益比位階　→　顏色與「大盤」頁溫度計、本益比色帶圖一一對應</p></div>\n<ul class=\"ltbl\">\n<li><span style=\"color:var(--b5)\">＞ +1.0</span>大盤昂貴，留意風險</li>\n<li><span style=\"color:var(--b4)\">+0.5 ～ +1.0</span>大盤偏貴</li>\n<li><span style=\"color:var(--b3)\">−0.5 ～ +0.5</span>大盤合理</li>\n<li><span style=\"color:var(--b2)\">−1.0 ～ −0.5</span>大盤低估</li>\n<li><span style=\"color:var(--b1)\">＜ −1.0</span>大盤便宜，留意機會</li>\n</ul>\n<p class=\"note\">資料：市值前 30 大上市公司的合計市值 ÷ 合計近四季獲利，每月一點（證交所資料）。</p>"}, {"k": "pe-stk", "t": "本益比位階：判斷個股價位", "h": "<div class=\"zs\"><div class=\"zs-row\"><div class=\"zs-seg\" style=\"background:var(--b1)\"><b>便宜</b><small>過冷</small></div><div class=\"zs-seg\" style=\"background:var(--b2)\"><b>低估</b><small>低溫</small></div><div class=\"zs-seg\" style=\"background:var(--b3)\"><b>合理</b><small>正常</small></div><div class=\"zs-seg\" style=\"background:var(--b4)\"><b>偏貴</b><small>微熱</small></div><div class=\"zs-seg\" style=\"background:var(--b5)\"><b>昂貴</b><small>過熱</small></div></div><div class=\"zs-tk\"><span style=\"left:20%\">−1.0</span><span style=\"left:40%\">−0.5</span><span style=\"left:60%\">+0.5</span><span style=\"left:80%\">+1.0</span></div><p class=\"zs-cap\">個股本益比位階：和大盤同一套標準、同一組顏色</p></div>\n<p><b>實戰經驗：位階越高越要保守</b></p>\n<div class=\"ladder\">\n<div style=\"--c:var(--b5)\"><span>＞ 3</span><b>賣出</b></div>\n<div style=\"--c:var(--b5)\"><span>＞ 2</span><b>不買</b></div>\n<div style=\"--c:var(--b4)\"><span>1 ～ 2</span><b>搭配大盤判斷</b><small>個股位階 ＞ 大盤 → 相對貴，不買；個股 ＜ 大盤 → 相對便宜，找買點</small></div>\n<div style=\"--c:var(--b3)\"><span>＜ 1</span><b>找買點</b></div>\n<div style=\"--c:var(--b1)\"><span>＜ 0</span><b>留意價值低估</b></div>\n</div>"}, {"k": "hold", "t": "持股水位", "h": "<div class=\"callout\"><b>每月檢視一次持股水位</b><span>持股水位可依自己的風險偏好設定，本頁數值僅供參考。</span></div>\n<p class=\"note\">按「編輯」可以把自己的持股水位規則寫在這裡。</p>"}];
 let lEdit=-1,lDel=-1,lNew=false;const lOpen=new Set(); // 展開中的主題（預設全部收合）
 // 之後新增的預設主題，已經自訂過的人也補上一次（刪掉後不會再出現）
-const LEARN_VER=2,LEARN_OLDT={'動能方向':'mom','本益比位階：判斷大盤多空':'pe-mkt','本益比位階：判斷個股價位':'pe-stk','持股水位':'hold','網站判斷標準與資料來源':'method'};
+const LEARN_VER=3,LEARN_OLDT={'動能方向':'mom','本益比位階：判斷大盤多空':'pe-mkt','本益比位階：判斷個股價位':'pe-stk','持股水位':'hold','網站判斷標準與資料來源':'method'};
 // 預設內容改版時：沒被自己編輯過的預設主題換成新版，自己改過的保留
 (()=>{if(!Array.isArray(prefs.learn)||(prefs.learnVer||1)>=LEARN_VER)return;prefs.learn=prefs.learn.map(b=>{const k=b.k||LEARN_OLDT[b.t],d=LEARN_DEF.find(x=>x.k===k);if(b.e||!d||b.t!==d.t)return k?{...b,k}:b;return{...d}});prefs.learnHad=[...new Set([...(prefs.learnHad||[]),'mom','pe-mkt','pe-stk','hold'])];prefs.learnVer=LEARN_VER;saveLocal()})();
 (()=>{if(!Array.isArray(prefs.learn))return;const had=prefs.learnHad||[];let ch=false;LEARN_DEF.forEach((b,i)=>{if(b.k&&!had.includes(b.k)&&!prefs.learn.some(x=>x.k===b.k)){prefs.learn.splice(Math.min(i,prefs.learn.length),0,{...b});had.push(b.k);ch=true}});if(ch){prefs.learnHad=had;saveLocal()}})();
