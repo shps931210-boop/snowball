@@ -223,8 +223,9 @@ svg text{font-size:12px}
 .wpx span{font-size:17px;font-family:Inter,"Noto Sans TC";font-weight:600;padding:2px 8px;border-radius:8px}
 .wpx .lu{background:var(--up);color:#fff}.wpx .ld{background:var(--dn);color:#fff}
 .wch b{display:block;font-weight:500;font-size:15px}.wch span{font-size:13px}
-.whex{display:inline-grid;place-items:center;width:34px;height:38px;background:var(--sc);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
-.whex b{color:#fff;font-size:13px}
+.whex{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--sc) 35%,#fff) 0,var(--sc) 48%,color-mix(in srgb,var(--sc) 72%,#000) 100%);box-shadow:inset 0 -3px 5px rgb(0 0 0/.28),inset 0 2px 3px rgb(255 255 255/.35),0 2px 5px rgb(0 0 0/.28);position:relative}
+.whex::after{content:"";position:absolute;left:22%;top:12%;width:38%;height:24%;border-radius:50%;background:linear-gradient(rgb(255 255 255/.75),rgb(255 255 255/0));pointer-events:none}
+.whex b{color:#fff;font-size:13px;text-shadow:0 1px 2px rgb(0 0 0/.45);position:relative;z-index:1}
 .wpe{display:inline-block;padding:4px 9px;border:1px solid;border-radius:3px;font-size:13px;white-space:nowrap}
 .wpe.hi{color:var(--up);border-color:var(--up);background:color-mix(in srgb,var(--up) 12%,transparent)}
 .wpe.lo{color:var(--dn);border-color:var(--dn);background:color-mix(in srgb,var(--dn) 12%,transparent)}
@@ -431,6 +432,7 @@ footer{font-size:12.5px;line-height:1.7}
 header nav a:hover .nvi,header nav a.on .nvi{transform:translateY(-1px) scale(1.08)}
 header nav a:not(.on) .nvi{opacity:.85}
 @media(max-width:700px){.nvi{width:18px;height:18px;margin-inline-end:4px}}
+.whex{aspect-ratio:1;height:auto!important}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
