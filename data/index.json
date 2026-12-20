@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20 14:28",
+ "updated": "2026-12-20 16:57",
  "source": "FinMind",
  "stocks": [
   {
@@ -323,8 +323,9 @@
    "ind": "電子工業"
   }
  ],
- "calls": 19,
+ "calls": 304,
  "problems": [
-  "2408 集保: IncompleteRead(65536 bytes read)"
+  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完",
+  "7822 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完"
  ]
 }
