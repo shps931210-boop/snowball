@@ -424,7 +424,7 @@ footer{font-size:12.5px;line-height:1.7}
 .lgood{border-color:var(--up)!important;background:color-mix(in srgb,var(--up) 7%,transparent)}.lgood b,.lgood span{color:var(--up)}.lgood span{background:color-mix(in srgb,var(--up) 12%,transparent)}
 .lbad{border-color:var(--dn)!important;background:color-mix(in srgb,var(--dn) 7%,transparent)}.lbad b,.lbad span{color:var(--dn)}.lbad span{background:color-mix(in srgb,var(--dn) 12%,transparent)}
 .ltbl{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px}
-.ltbl li{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--line) 35%,transparent);line-height:1.6}
+.ltbl li{display:grid;grid-template-columns:136px 1fr;gap:10px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--line) 35%,transparent);line-height:1.6}
 .ltbl li span{font-weight:700;font-family:Inter,sans-serif}
 .nvi{width:20px;height:20px;flex:none;margin-inline-end:5px;transition:transform .2s}
 @media(min-width:701px){header nav a{padding:0 10px!important}}
@@ -441,6 +441,7 @@ header nav a:not(.on) .nvi{opacity:.85}
 .lbody:empty::before{content:"在這裡輸入內容…";color:var(--mut)}
 .learn.ed{box-shadow:0 0 0 2px var(--b2)}
 .lhint{font-size:12px;color:var(--mut);margin:16px 0 0}
+@media(max-width:600px){.ltbl li{grid-template-columns:1fr;gap:2px}}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
