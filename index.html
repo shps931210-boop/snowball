@@ -452,6 +452,30 @@ header nav a:not(.on) .nvi{opacity:.85}
 .lfold.open .lchev{transform:rotate(90deg);color:var(--b2)}
 .msall{display:block;margin:10px auto 0;min-height:36px;font-size:14px}
 #mList tr[data-gid]{cursor:pointer}#mList td small{display:block;font-size:11px;color:var(--mut)}
+.zs{margin:6px 0 14px}.zs-row{display:flex;border-radius:10px;overflow:hidden;box-shadow:0 2px 6px rgb(0 0 0/.12)}
+.zs-seg{flex:1;color:#fff;text-align:center;padding:8px 2px;display:flex;flex-direction:column;gap:1px;text-shadow:0 1px 2px rgb(0 0 0/.3)}.zs-seg b{font-size:15px}.zs-seg small{font-size:12px;opacity:.9}
+.zs-tk{position:relative;height:20px;font-size:12px;font-weight:700;color:var(--mut);font-family:Inter,sans-serif}.zs-tk span{position:absolute;top:3px;transform:translateX(-50%)}
+.zs-cap{font-size:12px;color:var(--mut);margin:2px 0 0!important;text-align:center}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}
+@media(max-width:600px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mcard{border:1px solid;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.mcard.g{border-color:var(--up);background:color-mix(in srgb,var(--up) 6%,transparent)}.mcard.g b{color:var(--up)}
+.mcard.b{border-color:var(--dn);background:color-mix(in srgb,var(--dn) 6%,transparent)}.mcard.b b{color:var(--dn)}
+.mcard small{color:var(--mut);font-size:12px;line-height:1.4}
+.mbars{display:flex;align-items:flex-end;gap:8px;height:48px;margin-bottom:4px}.mbars i{display:block;width:20px;border-radius:4px 4px 0 0;background:#9aa3b5}.mbars i+i{background:var(--b2)}
+.mbars i.n,.mbars.neg i{background:repeating-linear-gradient(45deg,#d0d4dc 0 4px,#9aa3b5 4px 8px)!important}
+.mleg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--mut);margin-bottom:10px}.mleg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-inline-end:4px}
+.mleg i.p{background:#9aa3b5}.mleg i.c{background:var(--b2)}.mleg i.nn{background:repeating-linear-gradient(45deg,#d0d4dc 0 3px,#9aa3b5 3px 6px)}
+.ladder{display:grid;gap:6px;margin:6px 0 10px}.ladder>div{display:grid;grid-template-columns:90px 1fr;gap:4px 12px;align-items:center;padding:8px 12px;border-radius:10px;border-left:6px solid var(--c);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.ladder span{font-weight:700;font-family:Inter,sans-serif;color:var(--c)}.ladder b{font-size:15px}.ladder small{grid-column:2;color:var(--mut);font-size:13px}
+.callout{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--b2) 10%,transparent);border-left:5px solid var(--b2);margin-bottom:10px}.callout span{color:var(--mut)}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto auto;gap:8px;align-items:stretch;margin:6px 0 12px}
+@media(max-width:800px){.flow{grid-template-columns:1fr}}
+.fsrc{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card)}.fsrc span{display:block;font-weight:700;color:var(--b2)}.fsrc small{color:var(--mut);font-size:12px;line-height:1.4}
+.farr{align-self:center;font-size:12px;color:var(--mut);text-align:center;max-width:120px}.fdst{align-self:center;padding:12px 16px;border-radius:10px;background:linear-gradient(135deg,#2f6fe0,#1b3f9a);color:#fff;font-weight:700;text-align:center}
+.wbars{display:grid;gap:6px;margin:6px 0}.wbars>div{display:grid;grid-template-columns:96px 1fr 40px;gap:10px;align-items:center;font-size:14px}
+.wbars i{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,#7fb6ff,#2f6fe0)}.wbars b{font-family:Inter,sans-serif;text-align:end}
+.sbar{display:flex;border-radius:10px;overflow:hidden;margin:8px 0 12px;box-shadow:0 2px 6px rgb(0 0 0/.12)}.sbar>div{color:#fff;text-align:center;padding:8px 2px;font-weight:700;font-size:14px;display:flex;flex-direction:column}.sbar small{font-weight:500;font-size:12px;opacity:.9}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
