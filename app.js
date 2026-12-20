@@ -813,6 +813,18 @@ function renderMList(){document.querySelectorAll('#mSTabs button').forEach(b=>b.
  else{const T=MK.top;if(!T){L.innerHTML='';N.textContent='';return}const nm=nameMap();
   L.innerHTML=`<table><thead><tr><th>#</th><th style="text-align:start">股票</th><th>收盤</th><th>漲跌幅</th><th>成交金額<br>（億）</th></tr></thead><tbody>${T.rows.map((r,i)=>`<tr ${nm[r.code]?`data-c="${esc(r.code)}" title="看個股研究"`:''}><td>${i+1}</td><td style="text-align:start">${esc(r.name)}<small>${esc(r.code)}${nm[r.code]?' ›':''}</small></td><td class="num">${fmt(r.close,pxd(r.close))}</td><td class="num ${cls(r.pct)}">${r.pct>0?'+':''}${fmt(r.pct,2)}%</td><td class="num">${fmt(r.val,1)}</td></tr>`).join('')}</tbody></table>`;
   N.textContent=`${(T.date||'').replaceAll('-','/')}・上市股票（含 ETF）成交金額前 ${T.rows.length} 名・有 › 的可點進個股研究。`}}
+/* 大盤版面：左右寬度、圖表高度、列表高度可拖曳調整，存在偏好裡 */
+const MLAY_DEF={mside:380,mch:380,mlh:640},MLAY_LIM={mside:[280,760],mch:[240,900],mlh:[240,1400]};
+function applyMLay(){const L={...MLAY_DEF,...(prefs.mlay||{})},sec=document.querySelector('section[data-v=market]');for(const k in MLAY_DEF)sec.style.setProperty('--'+k,L[k]+'px')}
+function mDrag(el,key,axis,onEnd){el.addEventListener('pointerdown',e=>{e.preventDefault();el.classList.add('drag');const sec=document.querySelector('section[data-v=market]'),[lo,hi]=MLAY_LIM[key];
+ const st=e[axis==='x'?'clientX':'clientY'],v0=(prefs.mlay||{})[key]??MLAY_DEF[key];let v=v0;
+ const mv=ev=>{const d=ev[axis==='x'?'clientX':'clientY']-st;v=clamp(Math.round(axis==='x'?v0-d:v0+d),lo,hi);sec.style.setProperty('--'+key,v+'px')};
+ const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);el.classList.remove('drag');prefs.mlay={...(prefs.mlay||{}),[key]:v};savePrefs();onEnd&&onEnd()};
+ addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)})}
+applyMLay();
+mDrag($('mSplit'),'mside','x',()=>MK&&renderMarket());
+document.querySelectorAll('section[data-v=market] .mgrip').forEach(g=>mDrag(g,g.dataset.grip,'y',()=>MK&&renderMarket()));
+$('mLayReset').onclick=()=>{delete prefs.mlay;savePrefs();applyMLay();if(MK)renderMarket();toast('已恢復預設版面')};
 $('mTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;MS.tab=b.dataset.t;renderMarket()};
 $('mSTabs').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.side=b.dataset.s;renderMList()};
 $('mYr').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.yr=+b.dataset.y;renderMarket()};
@@ -1043,7 +1055,7 @@ $('navBox').addEventListener('pointerdown',e=>{const h=e.target.closest('.navh')
   const names={};$('navBox').querySelectorAll('[data-nav]').forEach(x=>names[x.dataset.nav]=x.value);const keep=prefs.navNames;prefs.navNames=names;renderNavBox();prefs.navNames=keep};
  addEventListener('pointermove',mvH);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 $('navBox').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.nav)$('navSave').click();if(e.key==='Escape'){$('navBox').hidden=true;navDraft=null;applyNav()}};
-function renderAll(){if(lEdit<0)renderLearn();applyLook();applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
+function renderAll(){applyMLay();if(lEdit<0)renderLearn();applyLook();applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
 (async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(W()[0]||'2330');await showSignal('2330')}renderPort()})();
 const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');setHH();addEventListener('resize',setHH);
 applyNav();
