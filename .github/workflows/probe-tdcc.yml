@@ -12,7 +12,7 @@ jobs:
           python3 - <<'PY'
           import urllib.request,re,http.cookiejar,urllib.parse
           r=urllib.request.urlopen(urllib.request.Request("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5",headers={"User-Agent":"Mozilla/5.0"}),timeout=60).read()
-          t=r.decode("utf-8-sig",errors="replace");print(len(t));print(t[:300]);print([l for l in t.splitlines() if ",2330," in l][:17])
+          t=r.decode("utf-8-sig",errors="replace");print(len(t));L=t.splitlines();print(L[:3]);print([l for l in L if l.split(",")[1].strip()=="2330"])
           cj=http.cookiejar.CookieJar();op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj));op.addheaders=[("User-Agent","Mozilla/5.0")]
           h=op.open("https://www.tdcc.com.tw/portal/zh/smWeb/qryStock",timeout=60).read().decode("utf-8","replace")
           tok=re.search(r'name="SYNCHRONIZER_TOKEN"[^>]*value="([^"]+)"',h) or re.search(r'value="([^"]+)"[^>]*name="SYNCHRONIZER_TOKEN"',h)
@@ -22,5 +22,5 @@ jobs:
           if tok and dates:
             d=urllib.parse.urlencode({"SYNCHRONIZER_TOKEN":tok.group(1),"SYNCHRONIZER_URI":"/portal/zh/smWeb/qryStock","method":"submit","firDate":dates[0],"scaDate":dates[5],"sqlMethod":"StockNo","stockNo":"2330","stockName":""}).encode()
             r2=op.open("https://www.tdcc.com.tw/portal/zh/smWeb/qryStock",d,timeout=60).read().decode("utf-8","replace")
-            k=r2.find('<table');print(r2[k:k+3000])
+            import re as _r;k=r2.rfind('<table');print(r2[k:k+2500]);print(_r.findall(r'<td[^>]*>\s*([^<]*?)\s*</td>',r2[k:])[:90])
           PY
