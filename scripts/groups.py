@@ -692,7 +692,7 @@ def main() -> int:
                        "n": len(mem), "nq": len(rows), "pct": round(pct * 100, 2), "m20": round(m20 * 100, 2) if m20 is not None else None,
                        "rel": round((pct - tr) * 100, 2) if tr is not None else None,
                        "rel20": round((m20 - t20) * 100, 2) if m20 is not None and t20 is not None else None,
-                       "idx": c[-1], "chg": round(c[-1] - c[-2], 2), "val": S["v"][-1], "pe": S["pe"][-1], "pez": pez,
+                       "idx": c[-1], "chg": round(c[-1] - c[-2], 2), "val": S["v"][-1], "val0": S["v"][-2], "pe": S["pe"][-1], "pez": pez,
                        "up": up, "dn": dn, "fl": fl, "members": rows,
                        "chip": {k: round(v, 1) for k, v in ch.items()} if ch["n"] else None,
                        "mg": {k: round(v) for k, v in mg.items()} if mg["n"] else None})

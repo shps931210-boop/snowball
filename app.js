@@ -721,7 +721,7 @@ async function renderMarket(){
  const h=MK.head||{},S=MK.pe?peStat(MS.yr):null;
  $('mHead').innerHTML=`<div class="mt"><h2>大盤<small>加權指數</small></h2><span class="mpx num ${cls(h.chg)}">${fmt(h.close,2)}</span><span class="mch ${cls(h.chg)}">${h.chg>0?'▲':h.chg<0?'▼':''}${fmt(Math.abs(h.chg),2)}（${h.pct>0?'+':''}${fmt(h.pct,2)}%）</span></div>
  <dl><div><dt>資料日期</dt><dd>${esc((h.date||'').replaceAll('-','/'))}</dd></div><div><dt>成交金額</dt><dd>${fmt(h.value)} 億</dd></div><div><dt>成交股數</dt><dd>${fmt(h.shares,1)} 億股</dd></div>${S?`<div><dt>大盤本益比</dt><dd>${fmt(S.now,2)}</dd></div><div><dt>本益比位階(${MS.yr}年)</dt><dd style="color:${ZN[zoneOf(S.z)][1]}">${ZN[zoneOf(S.z)][0]} ${S.z>0?'+':''}${S.z.toFixed(2)}</dd></div>`:''}</dl>`;
- renderGauge(S);renderMList();
+ renderGauge(S);renderMList();if(!GR)loadGroups().then(()=>{if(GR&&MS.side==='sect')renderMList()});
  document.querySelectorAll('#mTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===MS.tab));
  document.querySelectorAll('[data-mt]').forEach(d=>d.hidden=d.dataset.mt!==MS.tab);
  if(MS.tab==='pe')drawPE(S);if(MS.tab==='k')drawMK();if(MS.tab==='tr')drawMTrend();
@@ -745,12 +745,12 @@ function renderGauge(S,G=$('mGauge')){if(!S){G.innerHTML='<p class="note">本益
  G.innerHTML=`<svg class="gsvg" viewBox="0 0 320 222" role="img" aria-label="大盤評價溫度計：${TZ[z]}">${g}</svg><div class="gver" style="color:${c}">大盤評價：${TZ[z]}</div><div class="note">本益比 ${fmt(S.now,2)}・近 ${MS.yr} 年平均 ${fmt(S.mu,2)}</div>`}
 function drawPE(S){const svg=$('mPE');document.querySelectorAll('#mYr button').forEach(b=>b.classList.toggle('on',+b.dataset.y===MS.yr));
  if(!S||S.k<6){svg.innerHTML='';$('mPos').textContent='';$('mBandNote').textContent='本益比歷史資料還在累積中，下次盤後自動更新後補齊。';$('mPETbl').innerHTML='';return}
- const z=zoneOf(S.z),pos=$('mPos');pos.style.color=ZN[z][1];pos.textContent=`本益比位階(${MS.yr}年)：${ZN[z][0]} ${S.z>0?'+':''}${S.z.toFixed(2)}`;
+ const z=zoneOf(S.z),pos=$('mPos');pos.style.color=ZN[z][1];pos.textContent=`本益比位階(${MS.yr}年)：${ZN[z][0]}・${TZ[z]} ${S.z>0?'+':''}${S.z.toFixed(2)}`;
  const W=svg.clientWidth||700,H=svg.clientHeight||380;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
  const L=8,R=W-46,T=10,B=H-24,n=S.k,a=S.a;
  const mx=Math.max(...a,S.lv[3]+S.sd*.6),mn=Math.min(...a,S.lv[0]-S.sd*.6),X=i=>L+(R-L)*i/(n-1),Y=v=>T+(B-T)*(1-(v-mn)/(mx-mn));
  const ed=[mn,...S.lv,mx];let g='';
- for(let i=0;i<5;i++)g+=`<rect x="${L}" y="${Y(ed[i+1])}" width="${R-L}" height="${Y(ed[i])-Y(ed[i+1])}" fill="${ZN[i][1]}" opacity=".32"><title>${ZN[i][0]}：${i?ed[i].toFixed(2):'—'} ～ ${i<4?ed[i+1].toFixed(2):'—'}</title></rect>`;
+ for(let i=0;i<5;i++)g+=`<rect x="${L}" y="${Y(ed[i+1])}" width="${R-L}" height="${Y(ed[i])-Y(ed[i+1])}" fill="${ZN[i][1]}" opacity=".32"><title>${ZN[i][0]}（溫度計：${TZ[i]}）：${i?ed[i].toFixed(2):'—'} ～ ${i<4?ed[i+1].toFixed(2):'—'}</title></rect>`;
  g+=`<line x1="${L}" x2="${R}" y1="${Y(S.mu)}" y2="${Y(S.mu)}" stroke="var(--ink)" stroke-dasharray="5 4" opacity=".45"/>`;
  [mn,...S.lv.slice(0,2),S.mu,...S.lv.slice(2),mx].forEach((v,i)=>g+=`<text x="${R+5}" y="${Y(v)+(i===0?-2:i===6?10:4)}" font-size="11" fill="var(--mut)">${v.toFixed(1)}</text>`);
  const nl=Math.max(2,Math.min(6,Math.floor((R-L)/110)));for(let j=0;j<nl;j++){const i=Math.round((n-1)*j/(nl-1));g+=`<text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--mut)" text-anchor="${j===0?'start':j===nl-1?'end':'middle'}">${esc(S.m[i].replace('-','/'))}</text>`}
@@ -799,6 +799,14 @@ function drawMTrend(){const svg=$('mTrend'),T=MK.taiex;if(!T){svg.innerHTML='';r
  $('mTrNote').innerHTML=`${esc(ds[0])} 到 ${esc(ds[n-1])}：從 ${fmt(c[0],0)} 到 ${fmt(c[n-1],0)}，<b class="${cls(ch)}">${pct(ch)}</b>；期間最高 <span class="up">${fmt(c[hi],0)}</span>（${esc(ds[hi])}）、最低 <span class="dn">${fmt(c[lo],0)}</span>（${esc(ds[lo])}）。虛線為${mN===60?' 60 日均線（季線）':' 240 日均線（年線）'}，收盤${c[n-1]>=ma[n-1]?'在線上':'跌破此線'}。`}
 function renderMList(){document.querySelectorAll('#mSTabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===MS.side));
  const L=$('mList'),N=$('mListNote');
+ if(MS.side==='sect'&&GR&&GR.groups&&GR.groups.some(g=>g.tab!=='主題'&&g.val!=null)){
+  // 類股漲跌：用族群頁的產業分類（上市＋上櫃），依成交金額排序
+  const G=GR.groups.filter(g=>g.tab!=='主題'&&g.val!=null),tot=G.reduce((a,g)=>a+g.val,0),G0=G.filter(g=>g.val0!=null),tot0=G0.reduce((a,g)=>a+g.val0,0);
+  const rows=[...G].sort((a,b)=>b.val-a.val),sh=MS.sectAll?rows:rows.slice(0,12);
+  L.innerHTML=`<table><thead><tr><th>產業</th><th>指數<br>漲跌幅</th><th>成交金額<br>（億）</th><th>今日／<br>昨日比重</th></tr></thead><tbody>${sh.map(g=>`<tr data-gid="${esc(g.id)}" title="看族群"><td>${esc(g.name)}<small>${g.tab}</small></td><td class="num ${cls(g.pct)}">${g.pct>0?'+':''}${fmt(g.pct,2)}%</td><td class="num">${fmt(g.val,2)}</td><td class="num">${fmt(g.val/tot*100,2)}%${g.val0!=null&&tot0?`<small>昨 ${fmt(g.val0/tot0*100,2)}%</small>`:''}</td></tr>`).join('')}</tbody></table>${rows.length>12?`<button class="ghost msall" id="mSectAll">${MS.sectAll?'收合，只看前 12 類':`顯示全部 ${rows.length} 類`}</button>`:''}`;
+  N.textContent=`${(GR.date||'').replaceAll('-','/')}・成交金額${MS.sectAll?'':'前 12 類'}・分類同族群頁（上市＋上櫃 ${rows.length} 個產業，依證交所／櫃買中心產業別）・比重＝該類成交金額 ÷ ${rows.length} 類合計 ${fmt(tot,0)} 億・指數漲跌幅＝族群市值加權指數。點產業可看族群。`;
+  const b=$('mSectAll');if(b)b.onclick=()=>{MS.sectAll=!MS.sectAll;renderMList()};
+  L.querySelectorAll('tr[data-gid]').forEach(tr=>tr.onclick=()=>{GS.sel=tr.dataset.gid;GS.tab='全部';location.hash='#groups'});return}
  if(MS.side==='sect'){const S=MK.sect;if(!S){L.innerHTML='';N.textContent='';return}const ps=S.prevShare||{};
   L.innerHTML=`<table><thead><tr><th>產業</th><th>指數<br>漲跌幅</th><th>成交金額<br>（億）</th><th>今日／<br>昨日比重</th></tr></thead><tbody>${S.rows.map(r=>`<tr><td>${esc(r.name)}</td><td class="num ${cls(r.pct)}">${r.pct>0?'+':''}${fmt(r.pct,2)}%</td><td class="num">${fmt(r.val,1)}</td><td class="num">${fmt(r.share,2)}%${ps[r.name]!=null?`<small>昨 ${fmt(ps[r.name],2)}%</small>`:''}</td></tr>`).join('')}</tbody></table>`;
   N.textContent=`${(S.date||'').replaceAll('-','/')}・依成交金額排序・比重＝該類成交金額 ÷ ${S.rows.length} 類合計 ${fmt(S.total)} 億（上市股票，不含 ETF）。${Object.keys(ps).length?'':'昨日比重從下一個交易日開始顯示。'}`}
