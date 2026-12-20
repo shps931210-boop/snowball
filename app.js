@@ -77,8 +77,7 @@ async function showStock(code){
  const yld=s.etf?(s.etfDiv?s.etfDiv/last*100:null):p.yield;
  const f=[['本益比',p.pe?fmt(p.pe,1)+' 倍':'—'],['EPS（近四季）',a?.t4!=null?fmt(a.t4,2):'—'],['現金殖利率',yld?fmt(yld,2)+'%':'—'],['股價淨值比',p.pb?fmt(p.pb,2):'—'],['52 週高 / 低',fmt(hi,pxd(hi))+' / '+fmt(lo,pxd(lo))],['成交量',fmt(s.price.v[n-1])+' 張']];
  $('fund').innerHTML=f.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
- if(s.rev&&s.rev.length>=13){const m=s.rev,l=m.slice(-12),mx=Math.max(...l.map(x=>x[1]));const map=Object.fromEntries(m);
-  $('rev').innerHTML=l.map(([k,v])=>{const py=map[(+k.slice(0,4)-1)+k.slice(4)];const yoy=py?v/py-1:null;return`<div><em class="${cls(yoy)}">${yoy==null?'':(yoy*100).toFixed(0)+'%'}</em><i style="height:${v/mx*100}%" title="${fmt(v,1)} 億"></i>${+k.slice(5)}月</div>`}).join('');
+ if(s.rev&&s.rev.length>=13){$('rev').innerHTML=revCombo(s.rev);
  }else $('rev').innerHTML='<p class="note">'+(s.etf?'ETF 沒有月營收資料。':'沒有月營收資料。')+'</p>';
  renderForecast(s);
  const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(s.price);
@@ -87,6 +86,26 @@ async function showStock(code){
  const inst=s.inst||[];
  $('inst').innerHTML='<thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead><tbody>'+(inst.length?inst.slice().reverse().map(o=>{const sum=o.f+o.t+o.de;return`<tr><td>${esc(o.d.slice(5))}</td>${[o.f,o.t,o.de,sum].map(v=>`<td class="${cls(v)}">${fmt(v)}</td>`).join('')}</tr>`}).join(''):'<tr><td colspan="5">無資料</td></tr>')+'</tbody>';
  renderWatch();draw();drawK();
+}
+/* 月營收：柱狀＝每月營收；線＝單月年增率、累計年增率（今年 1 月起累計 ÷ 去年同期 − 1） */
+function revCombo(rev){
+ const map=Object.fromEntries(rev),l=rev.slice(-12),pk=k=>(+k.slice(0,4)-1)+k.slice(4);
+ const rows=l.map(([k,v])=>{const y=k.slice(0,4),m=+k.slice(5),py=map[pk(k)];let a=0,b=0,ok=true;
+  for(let i=1;i<=m;i++){const kk=y+'-'+String(i).padStart(2,'0'),c=map[kk],p=map[pk(kk)];if(c==null||p==null){ok=false;break}a+=c;b+=p}
+  return{k,m,v,yoy:py?v/py-1:null,cum:ok&&b>0?a/b-1:null}});
+ const W=600,H=250,L=44,R=W-44,T=28,B=H-24,n=rows.length,bw=(R-L)/n,X=i=>L+bw*(i+.5);
+ const vmax=Math.max(...rows.map(r=>r.v))*1.1,Yv=v=>B-(B-T)*v/vmax;
+ const ps=rows.flatMap(r=>[r.yoy,r.cum]).filter(x=>x!=null);let pmin=Math.min(0,...ps),pmax=Math.max(0,...ps);const pp=(pmax-pmin)*.12||.1;pmin-=pp;pmax+=pp;
+ const Yp=p=>B-(B-T)*(p-pmin)/(pmax-pmin);
+ const line=(f,col)=>{let d='';rows.forEach((r,i)=>{const p=r[f];if(p==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+','+Yp(p).toFixed(1)});
+  return`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`+rows.map((r,i)=>r[f]==null?'':`<circle cx="${X(i)}" cy="${Yp(r[f])}" r="3.2" fill="var(--card)" stroke="${col}" stroke-width="2"><title>${r.k} ${f==='yoy'?'單月年增率':'累計年增率'} ${pct(r[f])}</title></circle>`).join('')};
+ let g='';for(let t=0;t<=4;t++){const v=vmax*t/4,y=Yv(v);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" font-size="11" fill="var(--mut)" text-anchor="end">${fmt(v,v&&v<10?1:0)}</text>`;
+  const p=pmin+(pmax-pmin)*t/4;g+=`<text x="${R+6}" y="${Yp(p)+4}" font-size="11" fill="var(--mut)">${(p*100).toFixed(0)}%</text>`}
+ const z=Yp(0),bars=rows.map((r,i)=>`<rect x="${X(i)-bw*.32}" y="${Yv(r.v)}" width="${bw*.64}" height="${B-Yv(r.v)}" rx="3" fill="var(--blue2)" opacity=".8"><title>${r.k} 營收 ${fmt(r.v,1)} 億</title></rect><text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--mut)" text-anchor="middle">${r.m}月</text>`).join('');
+ const last=rows[n-1];
+ return`<div class="revlg"><span><i style="background:var(--blue2)"></i>月營收（億，左軸）</span><span><i class="ln" style="background:#f0a400"></i>單月年增率（右軸）</span><span><i class="ln" style="background:#8b5cf6"></i>累計年增率（右軸）</span></div>
+ <svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="近 12 個月營收與年增率">${g}${bars}<line x1="${L}" x2="${R}" y1="${z}" y2="${z}" stroke="var(--mut)" stroke-dasharray="3 3" opacity=".6"/>${line('yoy','#f0a400')}${line('cum','#8b5cf6')}</svg>
+ <div class="revnow">${esc(last.k)}：營收 <b>${fmt(last.v,1)}</b> 億・單月年增 <b class="${cls(last.yoy)}">${pct(last.yoy)}</b>・累計年增 <b class="${cls(last.cum)}">${pct(last.cum)}</b></div>`;
 }
 /* 月營收推估：今年已公布的月份用實際值，其餘月份 = 去年同月 × (1 + 成長率)，保留季節性 */
 function revForecast(s){

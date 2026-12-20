@@ -68,6 +68,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .rev div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;font-size:11px;color:var(--mut)}
 .rev i{display:block;width:100%;background:linear-gradient(180deg,var(--blue2),color-mix(in srgb,var(--blue2) 55%,transparent));border-radius:6px 6px 2px 2px}
 .rev em{font-style:normal;font-size:11px}
+.revsvg{width:100%;height:auto;display:block}
+.revlg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-bottom:4px}
+.revlg span{display:flex;align-items:center;gap:5px}.revlg i{width:12px;height:12px;border-radius:3px;display:inline-block}.revlg i.ln{height:3px;width:16px;border-radius:2px}
+.revnow{font-size:13px;color:var(--mut);margin-top:6px}.revnow b{color:var(--ink)}.revnow b.up{color:var(--up)}.revnow b.dn{color:var(--dn)}
 .rev3{display:flex;align-items:end;gap:6px;height:170px;padding-top:6px}
 .rev3>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;font-size:11px;color:var(--mut);white-space:nowrap;letter-spacing:-.03em}
 @media(max-width:600px){.rev3{gap:3px}.rev3>div{font-size:10px}}
@@ -191,7 +195,7 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 </div>
 <div class="stats" id="fund"></div>
 <div class="grid2">
-<div class="panel"><h3>月營收（近 12 個月，億元）</h3><div class="rev" id="rev"></div><p class="note">柱上數字為年增率 YoY</p></div>
+<div class="panel"><h3>月營收與年增率（近 12 個月）</h3><div id="rev"></div><p class="note">單月年增率＝當月營收 ÷ 去年同月 − 1；累計年增率＝今年 1 月起累計營收 ÷ 去年同期累計 − 1。資料來源：FinMind 台股月營收（公開資訊觀測站）。</p></div>
 <div class="panel" id="fcPanel"><h3>月營收推估（今年與後兩年，億元）</h3><div class="fclg" id="fcLg"></div><div class="rev3" id="fc"></div><div class="fcsum" id="fcSum"></div><p class="note fcexp" id="fcNote"></p></div>
 </div>
 <div class="grid2">
