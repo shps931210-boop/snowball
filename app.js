@@ -66,7 +66,7 @@ async function showStock(code){
  code=findCode(code);if(!code)return;
  const s=await getStock(code);
  showAdd(s?null:code);
- if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');$('fcPanel').hidden=true;cur=null;draw();return}
+ if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');$('fcPanel').hidden=true;cur=null;draw();drawK();return}
  cur=s;$('q').value=code;
  const c=s.price.c,n=c.length,last=c[n-1],prev=c[n-2],ch=last-prev;
  $('sName').innerHTML=esc(s.name)+'<small>'+esc(s.code)+'・'+esc(s.etf?'ETF':s.ind)+'</small>';
@@ -86,7 +86,7 @@ async function showStock(code){
  $('tech').innerHTML=t.map(([a,b,g])=>`<div><span>${a}</span><b class="${g?'up':'dn'}">${b}</b></div>`).join('');
  const inst=s.inst||[];
  $('inst').innerHTML='<thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead><tbody>'+(inst.length?inst.slice().reverse().map(o=>{const sum=o.f+o.t+o.de;return`<tr><td>${esc(o.d.slice(5))}</td>${[o.f,o.t,o.de,sum].map(v=>`<td class="${cls(v)}">${fmt(v)}</td>`).join('')}</tr>`}).join(''):'<tr><td colspan="5">無資料</td></tr>')+'</tbody>';
- renderWatch();draw();
+ renderWatch();draw();drawK();
 }
 /* 月營收推估：今年已公布的月份用實際值，其餘月份 = 去年同月 × (1 + 成長率)，保留季節性 */
 function revForecast(s){
@@ -139,6 +139,87 @@ function draw(){
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.round((e.clientX-r.left-L)/(R-L)*(n-1));if(i<0||i>=n)return;const cx=svg.querySelector('#cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);
   $('tip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　量 ${fmt(v[i])} 張`+(a20[i]?`　<span style="color:#f0a400">MA20 ${fmt(a20[i],1)}</span>`:'')+(a60[i]?`　<span style="color:var(--blue2)">MA60 ${fmt(a60[i],1)}</span>`:'')};
 }
+/* ---------- 技術分析：日／週／月 K 線 ---------- */
+// 日 K 資料；舊資料沒有開盤價時用前一天收盤價代替
+function dailyBars(P){const n=P.c.length,c=P.c,o=P.o&&P.o.length===n?P.o:c.map((x,i)=>i?c[i-1]:x),h=P.h&&P.h.length===n?P.h:c,l=P.l&&P.l.length===n?P.l:c;
+ return P.d.map((d,i)=>({d,d2:d,o:o[i],h:Math.max(h[i],o[i],c[i]),l:Math.min(l[i],o[i],c[i]),c:c[i],v:P.v[i]}))}
+function groupBars(B,key){const out=[];for(const b of B){const k=key(b.d),g=out.at(-1);
+ if(g&&g.k===k){g.h=Math.max(g.h,b.h);g.l=Math.min(g.l,b.l);g.c=b.c;g.v+=b.v;g.d2=b.d}else out.push({...b,k})}return out}
+const weekKey=d=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7);return t.toISOString().slice(0,10)};
+function kdSeries(B,n=9){let k=50,d=50;return B.map((b,i)=>{if(i<n-1)return null;let hi=-Infinity,lo=Infinity;for(let j=i-n+1;j<=i;j++){hi=Math.max(hi,B[j].h);lo=Math.min(lo,B[j].l)}
+ const rsv=hi===lo?50:(b.c-lo)/(hi-lo)*100;k=k*2/3+rsv/3;d=d*2/3+k/3;return[k,d]})}
+const MA_COL=['#f0a400','#c2185b','var(--blue2)'],INST_COL={f:'#2f6bff',t:'#f08c00',de:'#8e44ad'},INST_NM={f:'外資',t:'投信',de:'自營商'};
+const kFmt=p=>fmt(p,p<100?2:p<1000?1:0);
+function kChart(svg,B,o){
+ const W=svg.clientWidth||600,H=svg.clientHeight||300;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ if(!B||B.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="13" fill="var(--mut)">資料不足</text>`;return}
+ const L=6,R=W-54,n=Math.min(B.length,Math.max(20,Math.floor((R-L)/o.px))),s0=B.length-n,b=B.slice(s0);
+ const ma=o.mas.map(m=>sma(B.map(x=>x.c),m).slice(s0));
+ const kd=o.panes.includes('kd')?kdSeries(B).slice(s0):null;
+ const inst=o.inst?b.map(x=>o.inst[x.d]||null):null;
+ // 版面：K 線佔主要高度，其餘副圖平均分配
+ const narrow=W<520,sub=o.panes.length,axisH=18,gap=10,labH=16,subH=sub?Math.min(110,(H-axisH)*.17):0;
+ const kTop=narrow?52:36,kBot=H-axisH-sub*(subH+gap);
+ const pane=o.panes.map((t,j)=>({t,top:kBot+gap+j*(subH+gap)+labH,bot:kBot+gap+(j+1)*(subH+gap)-gap+0}));
+ const step=(R-L)/n,X=i=>L+step*(i+.5),bw=Math.max(1,Math.min(14,step*.68));
+ const vis=b.flatMap(x=>[x.h,x.l]).concat(...ma.map(a=>a.filter(v=>v!=null)));
+ const mx=Math.max(...vis),mn=Math.min(...vis),pad=(mx-mn)*.06||1,Y=p=>kTop+(kBot-kTop)*(1-(p-mn+pad)/(mx-mn+2*pad));
+ const col=x=>x.c>x.o?'var(--up)':x.c<x.o?'var(--dn)':'var(--mut)';
+ let g='';
+ for(let k=0;k<=4;k++){const p=mn-pad+(mx-mn+2*pad)*k/4,y=Y(p);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${R+5}" y="${y+4}" font-size="11" fill="var(--mut)">${kFmt(p)}</text>`}
+ // 均線
+ const path=(a,Yf)=>a.map((p,i)=>p==null?'':(a[i-1]==null?'M':'L')+X(i).toFixed(1)+','+Yf(p).toFixed(1)).join('');
+ ma.forEach((a,j)=>g+=`<path d="${path(a,Y)}" fill="none" stroke="${MA_COL[j]}" stroke-width="1.3"/>`);
+ // K 棒
+ for(let i=0;i<n;i++){const x=b[i],c=col(x),X0=X(i),yo=Y(x.o),yc=Y(x.c),top=Math.min(yo,yc),h=Math.max(1,Math.abs(yo-yc));
+  g+=`<line x1="${X0}" x2="${X0}" y1="${Y(x.h)}" y2="${Y(x.l)}" stroke="${c}" stroke-width="1"/><rect x="${X0-bw/2}" y="${top}" width="${bw}" height="${h}" fill="${c}"/>`}
+ // 區間最高／最低
+ let hiI=0,loI=0;b.forEach((x,i)=>{if(x.h>b[hiI].h)hiI=i;if(x.l<b[loI].l)loI=i});
+ const mark=(i,p,dy)=>{const right=X(i)<(L+R)/2;return`<text x="${X(i)+(right?6:-6)}" y="${Y(p)+dy}" font-size="11" fill="var(--mut)" text-anchor="${right?'start':'end'}">${right?'← ':''}${kFmt(p)}${right?'':' →'}</text>`};
+ g+=mark(hiI,b[hiI].h,4)+mark(loI,b[loI].l,8);
+ // 副圖
+ for(const P of pane){const ph=P.bot-P.top;g+=`<line x1="${L}" x2="${R}" y1="${P.bot}" y2="${P.bot}" stroke="var(--line)"/><line x1="${L}" x2="${R}" y1="${P.top-labH}" y2="${P.top-labH}" stroke="var(--line)"/>`;
+  if(P.t==='vol'){const vm=Math.max(...b.map(x=>x.v))||1;g+=`<text x="${R+5}" y="${P.top+8}" font-size="11" fill="var(--mut)">${fmt(vm)}</text>`;
+   b.forEach((x,i)=>g+=`<rect x="${X(i)-bw/2}" y="${P.bot-ph*x.v/vm}" width="${bw}" height="${ph*x.v/vm}" fill="${col(x)}" opacity=".7"/>`)}
+  if(P.t==='kd'){const Yk=v=>P.top+ph*(1-v/100);[20,50,80].forEach(v=>g+=`<line x1="${L}" x2="${R}" y1="${Yk(v)}" y2="${Yk(v)}" stroke="var(--line)" ${v!==50?'stroke-dasharray="3 3"':''}/><text x="${R+5}" y="${Yk(v)+4}" font-size="11" fill="var(--mut)">${v}</text>`);
+   g+=`<path d="${path(kd.map(x=>x&&x[0]),Yk)}" fill="none" stroke="#f0a400" stroke-width="1.4"/><path d="${path(kd.map(x=>x&&x[1]),Yk)}" fill="none" stroke="var(--blue2)" stroke-width="1.4"/>`}
+  if(P.t==='inst'){if(!inst.some(x=>x)){g+=`<text x="${(L+R)/2}" y="${P.top+ph/2}" text-anchor="middle" font-size="12" fill="var(--mut)">法人逐日資料下次盤後更新後出現</text>`;continue}
+   let im=1;inst.forEach(x=>{if(!x)return;let p=0,q=0;for(const k of['f','t','de'])x[k]>0?p+=x[k]:q-=x[k];im=Math.max(im,p,q)});
+   const mid=P.top+ph/2,sc=ph/2/im;g+=`<line x1="${L}" x2="${R}" y1="${mid}" y2="${mid}" stroke="var(--mut)" opacity=".5"/><text x="${R+5}" y="${P.top+8}" font-size="11" fill="var(--mut)">+${fmt(im)}</text><text x="${R+5}" y="${P.bot}" font-size="11" fill="var(--mut)">−${fmt(im)}</text>`;
+   inst.forEach((x,i)=>{if(!x)return;let up=mid,dn=mid;for(const k of['f','t','de']){const v=x[k]||0,h=Math.abs(v)*sc;if(!h)continue;
+    if(v>0){up-=h;g+=`<rect x="${X(i)-bw/2}" y="${up}" width="${bw}" height="${h}" fill="${INST_COL[k]}"/>`}else{g+=`<rect x="${X(i)-bw/2}" y="${dn}" width="${bw}" height="${h}" fill="${INST_COL[k]}"/>`;dn+=h}}})}
+ }
+ // X 軸日期
+ const nl=Math.max(2,Math.min(6,Math.floor((R-L)/90)));let xs='';
+ for(let j=0;j<nl;j++){const i=Math.round((n-1)*(j+.5)/nl);xs+=`<text x="${X(i)}" y="${H-4}" font-size="11" fill="var(--mut)" text-anchor="middle">${esc(o.dlab(b[i].d))}</text>`}
+ // 標籤列（目前位置的數值）
+ const lab=i=>{const x=b[i],pc=i+s0>0?B[i+s0-1].c:null,ch=pc?x.c/pc-1:null;
+  const close=`收 <tspan fill="${col(x)}" font-weight="600">${kFmt(x.c)}</tspan>${ch!=null?` <tspan fill="${ch>0?'var(--up)':ch<0?'var(--dn)':'var(--mut)'}">${pct(ch,2)}</tspan>`:''}`,ohl=`開 ${kFmt(x.o)} 高 ${kFmt(x.h)} 低 ${kFmt(x.l)}`;
+  let t=`<text x="${L}" y="12" font-size="12" fill="var(--mut)"><tspan fill="var(--ink)" font-weight="600">${esc(o.dname(x))}</tspan>　${narrow?close:ohl+' '+close}</text>`+(narrow?`<text x="${L}" y="28" font-size="12" fill="var(--mut)">${ohl}</text>`:'');
+  t+=`<text x="${L}" y="${kTop-6}" font-size="11">${o.mas.map((m,j)=>ma[j][i]==null?'':`<tspan fill="${MA_COL[j]}">MA${m} ${kFmt(ma[j][i])}　</tspan>`).join('')}</text>`;
+  for(const P of pane){const y=P.top-4;
+   if(P.t==='vol')t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">成交量 <tspan fill="var(--ink)">${fmt(x.v)}</tspan> 張</text>`;
+   if(P.t==='kd'){const v=kd[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">KD(9,3,3)　<tspan fill="#f0a400">K ${v?fmt(v[0],1):'—'}</tspan>　<tspan fill="var(--blue2)">D ${v?fmt(v[1],1):'—'}</tspan></text>`}
+   if(P.t==='inst'){const v=inst[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">${narrow?'法人':'三大法人買賣超（張）'}${['f','t','de'].map(k=>`${narrow?' ':'　'}<tspan fill="${INST_COL[k]}">■</tspan>${narrow?INST_NM[k].slice(0,1):' '+INST_NM[k]} <tspan fill="${v&&v[k]>0?'var(--up)':v&&v[k]<0?'var(--dn)':'var(--ink)'}">${v?(v[k]>0?'+':'')+fmt(v[k]):'—'}</tspan>`).join('')}</text>`}
+  }
+  return t};
+ svg.innerHTML=g+xs+`<g class="lab">${lab(n-1)}</g><line class="cx" y1="${kTop}" y2="${H-axisH}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ const lg=svg.querySelector('.lab'),cx=svg.querySelector('.cx');
+ const mv=e=>{const r=svg.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)*W/r.width/step-L/step);if(i<0||i>=n)return;cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);lg.innerHTML=lab(i)};
+ svg.onpointermove=svg.onpointerdown=mv;svg.onpointerleave=()=>{cx.setAttribute('opacity',0);lg.innerHTML=lab(n-1)};
+}
+function drawK(){
+ const D=$('kD'),Wk=$('kW'),M=$('kM');if(!D)return;
+ if(!cur){[D,Wk,M].forEach(s=>s.innerHTML='');return}
+ const B=dailyBars(cur.price),I=cur.instD,im={};
+ if(I)I.d.forEach((d,i)=>im[d]={f:I.f[i],t:I.t[i],de:I.de[i]});
+ kChart(D,B,{px:7,mas:[5,20,60],panes:['vol','kd','inst'],inst:im,dlab:d=>d.slice(5).replace('-','/'),dname:x=>x.d});
+ kChart(Wk,groupBars(B,weekKey),{px:8,mas:[5,10,20],panes:[],dlab:d=>d.slice(0,7).replace('-','/'),dname:x=>'週 '+x.k.slice(5).replace('-','/')+'–'+x.d2.slice(5).replace('-','/')});
+ kChart(M,groupBars(B,d=>d.slice(0,7)),{px:12,mas:[3,6,12],panes:[],dlab:d=>d.slice(0,7).replace('-','/'),dname:x=>x.k.replace('-',' 年 ')+' 月'});
+ const short=!cur.price.o,mon=new Set(B.map(x=>x.d.slice(0,7))).size;
+ $('kNote').innerHTML='紅 K 收盤高於開盤、綠 K 收盤低於開盤（台股慣例）；週 K、月 K 由日資料彙總。滑鼠移到圖上（手機用手指點）看當天的開高低收與指標數值。'+(short||mon<36?`<br>目前只有 ${mon} 個月的股價${short?'、還沒有開盤價（暫用前一日收盤代替）':''}，下次盤後自動更新後會補到五年並使用真實開盤價。`:'');
+}
+new ResizeObserver(()=>drawK()).observe($('kPanel'));
 const ro=new ResizeObserver(draw);ro.observe(svg);
 $('rng').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=+b.dataset.d;[...$('rng').querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));draw()};
 $('ma20').onchange=$('ma60').onchange=draw;

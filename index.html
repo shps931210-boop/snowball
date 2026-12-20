@@ -141,6 +141,13 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 #trackSetup ol{padding-inline-start:1.4em;margin:6px 0}
 #trackSetup a{color:var(--blue2)}
 #trackSetup code{background:var(--zone);padding:1px 6px;border-radius:6px}
+.kc h4{margin:18px 0 6px;font-size:15px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.kc h4:first-of-type{margin-top:0}
+.kc h4 small{font-weight:400;color:var(--mut);font-size:13px}
+.kc svg{width:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#kD{height:620px}#kW,#kM{height:300px}
+@media(max-width:600px){#kD{height:560px}#kW,#kM{height:260px}}
+.kc svg text{font-family:Inter,"Noto Sans TC",sans-serif}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="config.js"></script>
@@ -171,6 +178,16 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 <label><input type="checkbox" id="ma20" checked>MA20</label><label><input type="checkbox" id="ma60" checked>MA60</label></div>
 <svg id="chart" role="img" aria-label="股價走勢圖"></svg>
 <div id="tip">移動到圖上看每日收盤價</div>
+</div>
+<div class="panel kc" id="kPanel">
+<h3>技術分析（K 線）</h3>
+<h4>日 K<small>下方依序：成交量、KD(9,3,3)、三大法人買賣超</small></h4>
+<svg id="kD" role="img" aria-label="日 K 線圖，含成交量、KD 與三大法人買賣超"></svg>
+<h4>週 K</h4>
+<svg id="kW" role="img" aria-label="週 K 線圖"></svg>
+<h4>月 K</h4>
+<svg id="kM" role="img" aria-label="月 K 線圖"></svg>
+<p class="note" id="kNote">紅 K 收盤高於開盤、綠 K 收盤低於開盤（台股慣例）。滑鼠移到圖上（手機用手指點）看當天的開高低收與指標數值。</p>
 </div>
 <div class="stats" id="fund"></div>
 <div class="grid2">
