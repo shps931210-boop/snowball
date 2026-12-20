@@ -178,7 +178,7 @@ function trendOf(c){const n=c.length;let sx=0,sy=0,sxx=0,sxy=0;for(let i=0;i<n;i
  const chg=f0>0?f1/f0-1:0,r2=ss?1-sr/ss:0;return{f0,f1,chg,r2,dir:chg>.05?1:chg<-.05?-1:0}}
 function draw(){
  const W=svg.clientWidth||600,H=svg.clientHeight||340;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
- if(!cur){svg.innerHTML='';$('trendTag').textContent='';$('trendNote').textContent='';return}
+ if(!cur){svg.innerHTML='';$('nowBox').hidden=true;$('trendTag').textContent='';$('trendNote').textContent='';return}
  const P=cur.price,n=Math.min(range,P.c.length),c=P.c.slice(-n),v=P.v.slice(-n),ds=P.d.slice(-n);
  const a20=sma(P.c,20).slice(-n),a60=sma(P.c,60).slice(-n);
  const all=c.concat($('ma20').checked?a20.filter(x=>x):[],$('ma60').checked?a60.filter(x=>x):[]);
@@ -194,17 +194,17 @@ function draw(){
   (w>84?`<text x="${x0+w/2}" y="${PH-6}" font-size="12" font-weight="700" fill="${sc(q.dir)}" text-anchor="middle">${q.dir>0?'▲':q.dir<0?'▼':'▬'}${sn(q.dir)} ${pct(q.ch,0)}</text>`:'')+
   `<line x1="${x1}" x2="${x1}" y1="${T}" y2="${PH}" stroke="${sc(q.dir)}" opacity=".25"/>`}).join('');
  const boxTxt=cur0?`目前走勢：${sn(cur0.dir)}`:'',boxSub=cur0?`${esc(ds[cur0.a].slice(5))} 起 ${pct(cur0.ch)}`:'';
- const box=cur0?`<g><rect x="${L+6}" y="${T+4}" width="150" height="46" rx="8" fill="var(--card)" stroke="${sc(cur0.dir)}" stroke-width="2"/><text x="${L+16}" y="${T+24}" font-size="15" font-weight="700" fill="${sc(cur0.dir)}">${cur0.dir>0?'▲':cur0.dir<0?'▼':'▬'} ${boxTxt}</text><text x="${L+16}" y="${T+41}" font-size="12" fill="var(--mut)">${boxSub}</text></g>`:'';
+ const nb=$('nowBox');if(cur0){nb.hidden=false;nb.className='nowbox '+(cur0.dir>0?'t-up':cur0.dir<0?'t-dn':'t-flat');nb.innerHTML=`<span class="nl">目前走勢</span><b>${cur0.dir>0?'▲':cur0.dir<0?'▼':'▬'} ${sn(cur0.dir)}</b><span class="ns">${esc(ds[cur0.a])} 起 ${pct(cur0.ch)}</span>`}else nb.hidden=true;
  const trendSvg=`<line x1="${X(0)}" y1="${Y(tr.f0)}" x2="${X(n-1)}" y2="${Y(tr.f1)}" stroke="${tcol}" stroke-width="2.5" stroke-dasharray="8 5" opacity=".9"/>`;
  const rl={22:'近 1 個月',66:'近 3 個月',130:'近 6 個月',250:'近 1 年'}[range]||'這段期間';
  $('trendTag').className='trendtag '+(tr.dir>0?'t-up':tr.dir<0?'t-dn':'t-flat');$('trendTag').textContent='整段：'+(tr.dir>0?'▲ 上升趨勢':tr.dir<0?'▼ 下跌趨勢':'▬ 持平趨勢')+(tr.dir&&tr.r2<.3?'（不明顯）':'');
- $('trendNote').innerHTML=`${rl}趨勢線（虛線）從 ${fmt(tr.f0,pxd(tr.f0))} 到 ${fmt(tr.f1,pxd(tr.f1))}，變動 <b class="${cls(tr.chg)}">${pct(tr.chg)}</b>，貼合度 R² ${tr.r2.toFixed(2)}。判斷規則：對${rl}的每日收盤價畫一條最貼近的直線（線性回歸），直線漲幅超過 +5% 為上升、跌幅超過 −5% 為下跌、介於兩者之間為持平；R² 低於 0.3 代表價格來回震盪、趨勢不明顯。<br>底色區間：價格從高點回落、或從低點反彈超過 ${(thr*100).toFixed(0)}%，就視為一次轉折，切成一段；每段漲幅超過 +5% 標紅色「上升」、跌幅超過 −5% 標綠色「下跌」，其餘灰色「持平」。左上角框框是最後一段，也就是目前的走勢。切換上方 1月／3月／6月／1年 會重新判斷。`;
+ $('trendNote').innerHTML=`${rl}趨勢線（虛線）從 ${fmt(tr.f0,pxd(tr.f0))} 到 ${fmt(tr.f1,pxd(tr.f1))}，變動 <b class="${cls(tr.chg)}">${pct(tr.chg)}</b>，貼合度 R² ${tr.r2.toFixed(2)}。判斷規則：對${rl}的每日收盤價畫一條最貼近的直線（線性回歸），直線漲幅超過 +5% 為上升、跌幅超過 −5% 為下跌、介於兩者之間為持平；R² 低於 0.3 代表價格來回震盪、趨勢不明顯。<br>底色區間：價格從高點回落、或從低點反彈超過 ${(thr*100).toFixed(0)}%，就視為一次轉折，切成一段；每段漲幅超過 +5% 標紅色「上升」、跌幅超過 −5% 標綠色「下跌」，其餘灰色「持平」。右上角「目前走勢」是最後一段，也就是目前的走勢。切換上方 1月／3月／6月／1年 會重新判斷。`;
  const vm=Math.max(...v),bw=Math.max(1,(R-L)/n*.7),col=c[n-1]>=c[0]?'var(--up)':'var(--dn)';
  let g='';for(let k=0;k<=4;k++){const p=mn-pad+(mx-mn+2*pad)*k/4,y=Y(p);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${R+6}" y="${y+4}" font-size="12" fill="var(--mut)">${fmt(p,p<100?1:0)}</text>`}
  const xs=[0,Math.floor(n/2),n-1].map(i=>`<text x="${Math.min(Math.max(X(i),L+20),R-20)}" y="${H-3}" font-size="12" fill="var(--mut)" text-anchor="middle">${esc(ds[i].slice(5))}</text>`).join('');
  const bars=v.map((x,i)=>`<rect x="${X(i)-bw/2}" y="${VT+VH*(1-x/vm)}" width="${bw}" height="${VH*x/vm}" fill="${i&&c[i]<c[i-1]?'var(--dn)':'var(--up)'}" opacity=".45"/>`).join('');
  svg.innerHTML=`<defs><linearGradient id="gf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+bands+g+bars+`<path d="${path(c)}L${X(n-1)},${PH}L${X(0)},${PH}Z" fill="url(#gf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/>`+
- ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+trendSvg+box+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+trendSvg+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.round((e.clientX-r.left-L)/(R-L)*(n-1));if(i<0||i>=n)return;const cx=svg.querySelector('#cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);
   $('tip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　量 ${fmt(v[i])} 張`+(a20[i]?`　<span style="color:#f0a400">MA20 ${fmt(a20[i],1)}</span>`:'')+(a60[i]?`　<span style="color:var(--blue2)">MA60 ${fmt(a60[i],1)}</span>`:'')};
 }
