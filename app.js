@@ -725,7 +725,7 @@ function renderGauge(S,G=$('mGauge')){if(!S){G.innerHTML='<p class="note">本益
  S.lv.forEach(v=>{const a=ang(v),[x0,y0]=pt(a,r-12),[x1,y1]=pt(a,r+10),[tx,ty]=pt(a,r+24);g+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--card)" stroke-width="2"/><text x="${tx}" y="${ty+4}" font-size="12" fill="var(--mut)" text-anchor="middle">${v.toFixed(2)}</text>`});
  const a=ang(S.now),[nx,ny]=pt(a,r-30),z=zoneOf(S.z);
  g+=`<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="8" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/>`+
-  `<text x="${cx}" y="${cy+48}" style="font-size:36px" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Space Grotesk">${S.z>0?'+':''}${S.z.toFixed(2)}</text><text x="${cx}" y="${cy+66}" font-size="12" fill="var(--mut)" text-anchor="middle">本益比位階（標準差）</text>`+
+  `<text x="${cx}" y="${cy+48}" style="font-size:36px" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Inter">${S.z>0?'+':''}${S.z.toFixed(2)}</text><text x="${cx}" y="${cy+66}" font-size="12" fill="var(--mut)" text-anchor="middle">本益比位階（標準差）</text>`+
   `<text x="${cx-r-4}" y="${cy+24}" style="font-size:14px" font-weight="700" fill="var(--b1)" text-anchor="middle">便宜</text><text x="${cx+r+4}" y="${cy+24}" style="font-size:14px" font-weight="700" fill="var(--b5)" text-anchor="middle">昂貴</text>`;
  G.innerHTML=`<svg class="gsvg" viewBox="0 0 320 222" role="img" aria-label="大盤評價溫度計：${ZN[z][0]}">${g}</svg><div class="gver" style="color:${ZN[z][1]}">大盤評價：${ZN[z][0]}</div><div class="note">本益比 ${fmt(S.now,2)}・近 ${MS.yr} 年平均 ${fmt(S.mu,2)}</div>`}
 function drawPE(S){const svg=$('mPE');document.querySelectorAll('#mYr button').forEach(b=>b.classList.toggle('on',+b.dataset.y===MS.yr));
@@ -846,12 +846,16 @@ function route(){const v=['home','stock','signal','portfolio','watchlist','marke
 addEventListener('hashchange',route);route();
 /* 上方分頁名稱可自己改 */
 const NAV_DEF=Object.fromEntries([...document.querySelectorAll('header nav a')].map(a=>[a.dataset.n,a.textContent]));
-function applyNav(){const n=prefs.navNames||{};document.querySelectorAll('header nav a').forEach(a=>a.textContent=(n[a.dataset.n]||'').trim()||NAV_DEF[a.dataset.n]);setHH&&setHH()}
-function renderNavBox(){const n=prefs.navNames||{};$('navBox').innerHTML=`<b>修改上方分頁名稱</b><div class="navf">${Object.entries(NAV_DEF).map(([k,d])=>`<label>${esc(d)}<input data-nav="${k}" maxlength="8" value="${esc(n[k]||'')}" placeholder="${esc(d)}"></label>`).join('')}</div><div class="navb"><button class="pri" id="navSave">儲存</button><button id="navReset">恢復預設</button><button class="ghost" id="navCancel">取消</button></div><p class="note">留白就用原本的名稱；最多 8 個字。</p>`}
-$('navEdit').onclick=()=>{const b=$('navBox');b.hidden=!b.hidden;if(!b.hidden){renderNavBox();b.querySelector('input').focus()}};
-$('navBox').onclick=e=>{const id=e.target.id;if(id==='navCancel'){$('navBox').hidden=true}
- if(id==='navReset'){prefs.navNames={};savePrefs();applyNav();renderNavBox();toast('分頁名稱已恢復預設')}
- if(id==='navSave'){const n={};$('navBox').querySelectorAll('[data-nav]').forEach(i=>{const v=i.value.trim().slice(0,8);if(v)n[i.dataset.nav]=v});prefs.navNames=n;savePrefs();applyNav();$('navBox').hidden=true;toast('分頁名稱已更新')}};
+const navOrder=()=>{const k=Object.keys(NAV_DEF),o=(prefs.navOrder||[]).filter(x=>k.includes(x));return [...o,...k.filter(x=>!o.includes(x))]};
+function applyNav(){const n=prefs.navNames||{},nav=document.querySelector('header nav');navOrder().forEach(k=>{const a=nav.querySelector(`a[data-n="${k}"]`);if(a){a.textContent=(n[k]||'').trim()||NAV_DEF[k];nav.appendChild(a)}});setHH&&setHH()}
+let navDraft=null;
+function renderNavBox(){const n=prefs.navNames||{};if(!navDraft)navDraft=navOrder();const last=navDraft.length-1;$('navBox').innerHTML=`<b>分頁設定</b><p class="note" style="margin:0 0 10px">可以改名稱，也可以用 ↑ ↓ 調整分頁的前後順序。</p><div class="navl">${navDraft.map((k,i)=>`<div class="navr" data-k="${k}"><span class="navi num">${i+1}</span><label><small>${esc(NAV_DEF[k])}</small><input data-nav="${k}" maxlength="8" value="${esc(n[k]||'')}" placeholder="${esc(NAV_DEF[k])}"></label><button type="button" class="navmv" data-mv="-1" aria-label="往前移" ${i?'':'disabled'}>↑</button><button type="button" class="navmv" data-mv="1" aria-label="往後移" ${i<last?'':'disabled'}>↓</button></div>`).join('')}</div><div class="navb"><button class="pri" id="navSave">儲存</button><button id="navReset">恢復預設</button><button class="ghost" id="navCancel">取消</button></div><p class="note">名稱留白就用原本的名稱，最多 8 個字。按「儲存」後才會套用。</p>`}
+$('navEdit').onclick=()=>{const b=$('navBox');b.hidden=!b.hidden;if(!b.hidden){navDraft=null;renderNavBox();b.querySelector('input').focus()}};
+$('navBox').onclick=e=>{const id=e.target.id;const mv=e.target.closest('[data-mv]');
+ if(mv){const box=$('navBox'),names={};box.querySelectorAll('[data-nav]').forEach(x=>names[x.dataset.nav]=x.value);const k=mv.closest('.navr').dataset.k,i=navDraft.indexOf(k),t=i+(+mv.dataset.mv);if(t>=0&&t<navDraft.length){[navDraft[i],navDraft[t]]=[navDraft[t],navDraft[i]];const keep=prefs.navNames;prefs.navNames=names;renderNavBox();prefs.navNames=keep;const b=box.querySelector(`.navr[data-k="${k}"] [data-mv="${mv.dataset.mv}"]`);(b&&!b.disabled?b:box.querySelector(`.navr[data-k="${k}"] input`)).focus()}return}
+ if(id==='navCancel'){$('navBox').hidden=true;navDraft=null}
+ if(id==='navReset'){prefs.navNames={};prefs.navOrder=[];navDraft=null;savePrefs();applyNav();renderNavBox();toast('分頁已恢復預設')}
+ if(id==='navSave'){const n={};$('navBox').querySelectorAll('[data-nav]').forEach(i=>{const v=i.value.trim().slice(0,8);if(v)n[i.dataset.nav]=v});prefs.navNames=n;prefs.navOrder=navDraft||navOrder();navDraft=null;savePrefs();applyNav();route();$('navBox').hidden=true;toast('分頁已更新')}};
 $('navBox').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.nav)$('navSave').click();if(e.key==='Escape')$('navBox').hidden=true};
 function renderAll(){applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
 (async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(W()[0]||'2330');await showSignal('2330')}renderPort()})();
