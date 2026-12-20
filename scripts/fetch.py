@@ -273,7 +273,10 @@ def update_hold(s: dict, code: str, latest: dict, tdcc: Tdcc | None) -> None:
 
 
 def main() -> int:
-    codes = load_codes()
+    all_codes = load_codes()
+    # 選用：環境變數 ONLY="2408 7822" 只重抓這幾檔，其他股票的資料與清單保持不變
+    only = [c for c in os.environ.get("ONLY", "").replace(",", " ").split() if c in all_codes]
+    codes = only or all_codes
     (OUT / "s").mkdir(parents=True, exist_ok=True)
     info = {}
     try:
@@ -308,6 +311,14 @@ def main() -> int:
         if s["errors"]:
             bad.append(f"{code} " + "；".join(s["errors"]))
             print(code, s["errors"])
+    if only:  # 只重抓部分股票時，清單要保留其他股票，順序照 universe.txt
+        prev = {}
+        try:
+            prev = {x["code"]: x for x in json.loads((OUT / "index.json").read_text(encoding="utf-8")).get("stocks", [])}
+        except Exception:
+            pass
+        prev.update({x["code"]: x for x in listing})
+        listing = [prev[c] for c in all_codes if c in prev]
     idx = {"updated": datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "source": "FinMind", "stocks": listing,
            "calls": calls, "problems": bad[:50]}
     (OUT / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")

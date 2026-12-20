@@ -9,6 +9,11 @@ on:
     - cron: "20 9 * * 1-5"   # 17:20 補上法人買賣超
     - cron: "0 1 * * *"      # 每天 09:00 補月營收、財報（含週末）
   workflow_dispatch:
+    inputs:
+      only:
+        description: "只重抓這幾檔（代號用空白隔開，留空＝全部）"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths: ["scripts/**", ".github/workflows/update.yml"]
@@ -33,6 +38,7 @@ jobs:
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           TZ: Asia/Taipei
+          ONLY: ${{ github.event.inputs.only }}
         run: python scripts/fetch.py
       - name: 存回 repository
         run: |
