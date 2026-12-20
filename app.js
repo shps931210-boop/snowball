@@ -149,6 +149,7 @@ const weekKey=d=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-(
 function kdSeries(B,n=9){let k=50,d=50;return B.map((b,i)=>{if(i<n-1)return null;let hi=-Infinity,lo=Infinity;for(let j=i-n+1;j<=i;j++){hi=Math.max(hi,B[j].h);lo=Math.min(lo,B[j].l)}
  const rsv=hi===lo?50:(b.c-lo)/(hi-lo)*100;k=k*2/3+rsv/3;d=d*2/3+k/3;return[k,d]})}
 const MA_COL=['#f0a400','#c2185b','var(--blue2)'],INST_COL={f:'#2f6bff',t:'#f08c00',de:'#8e44ad'},INST_NM={f:'外資',t:'投信',de:'自營商'};
+const HOLD_COL={big:'#c2185b',small:'#00897b'};
 const kFmt=p=>fmt(p,p<100?2:p<1000?1:0);
 function kChart(svg,B,o){
  const W=svg.clientWidth||600,H=svg.clientHeight||300;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
@@ -157,9 +158,9 @@ function kChart(svg,B,o){
  const n=st.n,s0=B.length-st.end-n,b=B.slice(s0,s0+n);
  const ma=o.mas.map(m=>sma(B.map(x=>x.c),m).slice(s0,s0+n));
  const kd=o.panes.includes('kd')?kdSeries(B).slice(s0,s0+n):null;
- const inst=o.inst?b.map(x=>o.inst[x.d]||null):null;
+ const inst=o.inst?b.map(x=>o.inst[x.d]||null):null,hv={big:o.big?.slice(s0,s0+n),small:o.small?.slice(s0,s0+n)};
  // 版面：K 線佔主要高度，其餘副圖平均分配
- const narrow=W<520,sub=o.panes.length,axisH=18,gap=10,labH=16,subH=sub?Math.min(110,(H-axisH)*.17):0;
+ const narrow=W<520,sub=o.panes.length,axisH=18,gap=10,labH=16,subH=sub?Math.min(sub>3?90:110,(H-axisH)*(sub>3?.12:.17)):0;
  const kTop=narrow?52:36,kBot=H-axisH-sub*(subH+gap);
  const pane=o.panes.map((t,j)=>({t,top:kBot+gap+j*(subH+gap)+labH,bot:kBot+gap+(j+1)*(subH+gap)-gap+0}));
  const step=(R-L)/n,X=i=>L+step*(i+.5),bw=Math.max(1,Math.min(14,step*.68));
@@ -189,6 +190,12 @@ function kChart(svg,B,o){
    const mid=P.top+ph/2,sc=ph/2/im;g+=`<line x1="${L}" x2="${R}" y1="${mid}" y2="${mid}" stroke="var(--mut)" opacity=".5"/><text x="${R+5}" y="${P.top+8}" font-size="11" fill="var(--mut)">+${fmt(im)}</text><text x="${R+5}" y="${P.bot}" font-size="11" fill="var(--mut)">−${fmt(im)}</text>`;
    inst.forEach((x,i)=>{if(!x)return;let up=mid,dn=mid;for(const k of['f','t','de']){const v=x[k]||0,h=Math.abs(v)*sc;if(!h)continue;
     if(v>0){up-=h;g+=`<rect x="${X(i)-bw/2}" y="${up}" width="${bw}" height="${h}" fill="${INST_COL[k]}"/>`}else{g+=`<rect x="${X(i)-bw/2}" y="${dn}" width="${bw}" height="${h}" fill="${INST_COL[k]}"/>`;dn+=h}}})}
+  if(P.t==='big'||P.t==='small'){const a=hv[P.t],vals=(a||[]).filter(x=>x).map(x=>x[0]);
+   if(!vals.length){g+=`<text x="${(L+R)/2}" y="${P.top+ph/2+4}" text-anchor="middle" font-size="12" fill="var(--mut)">${a&&o.big.some(x=>x)?'這段期間還沒有集保資料，拖曳到近期看':'集保持股資料下次自動更新後出現'}</text>`;continue}
+   const hi=Math.max(...vals),lo=Math.min(...vals),pd=(hi-lo)*.12||.5,Yh=v=>P.top+ph*(1-(v-lo+pd)/(hi-lo+2*pd)),c=HOLD_COL[P.t];
+   const d=a.map((x,i)=>x==null?'':(a[i-1]==null?'M':'L')+X(i).toFixed(1)+','+Yh(x[0]).toFixed(1)).join('');
+   const f0=a.findIndex(x=>x),f1=a.length-1-[...a].reverse().findIndex(x=>x);
+   g+=`<path d="${d}L${X(f1)},${P.bot}L${X(f0)},${P.bot}Z" fill="${c}" opacity=".12"/><path d="${d}" fill="none" stroke="${c}" stroke-width="1.6"/><text x="${R+5}" y="${Yh(hi)+4}" font-size="11" fill="var(--mut)">${hi.toFixed(2)}%</text><text x="${R+5}" y="${Yh(lo)+4}" font-size="11" fill="var(--mut)">${lo.toFixed(2)}%</text>`}
  }
  // X 軸日期
  const nl=Math.max(2,Math.min(6,Math.floor((R-L)/90)));let xs='';
@@ -201,6 +208,7 @@ function kChart(svg,B,o){
   for(const P of pane){const y=P.top-4;
    if(P.t==='vol')t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">成交量 <tspan fill="var(--ink)">${fmt(x.v)}</tspan> 張</text>`;
    if(P.t==='kd'){const v=kd[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">KD(9,3,3)　<tspan fill="#f0a400">K ${v?fmt(v[0],1):'—'}</tspan>　<tspan fill="var(--blue2)">D ${v?fmt(v[1],1):'—'}</tspan></text>`}
+   if(P.t==='big'||P.t==='small'){const v=hv[P.t]?.[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)"><tspan fill="${HOLD_COL[P.t]}">${P.t==='big'?'千張大戶持股':'100 張以下散戶持股'}</tspan> <tspan fill="var(--ink)">${v?v[0].toFixed(2)+'%':'—'}</tspan>${v&&v[1]!=null?`　較前週 <tspan fill="${v[1]>0?'var(--up)':v[1]<0?'var(--dn)':'var(--ink)'}">${(v[1]>0?'+':'')+v[1].toFixed(2)}</tspan>`:''}${v&&!narrow?`　（集保 ${v[2].slice(5).replace('-','/')} 週資料）`:''}</text>`}
    if(P.t==='inst'){const v=inst[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">${narrow?'法人':'三大法人買賣超（張）'}${['f','t','de'].map(k=>`${narrow?' ':'　'}<tspan fill="${INST_COL[k]}">■</tspan>${narrow?INST_NM[k].slice(0,1):' '+INST_NM[k]} <tspan fill="${v&&v[k]>0?'var(--up)':v&&v[k]<0?'var(--dn)':'var(--ink)'}">${v?(v[k]>0?'+':'')+fmt(v[k]):'—'}</tspan>`).join('')}</text>`}
   }
   return t};
@@ -217,7 +225,7 @@ function kChart(svg,B,o){
   else{G.drag={x0:e.clientX,e0:st.end,step,moved:false};show(e)}};
  svg.onpointermove=e=>{if(G.p.has(e.pointerId))G.p.set(e.pointerId,e.clientX);
   if(G.pin&&G.p.size===2){const [a,c]=[...G.p.values()];zoomAt(G.pin.n0*G.pin.d0/(Math.abs(a-c)||1),G.pin.c,G.pin.n0,G.pin.e0);return}
-  if(G.drag&&G.p.size===1){const dx=e.clientX-G.drag.x0;if(Math.abs(dx)>4)G.drag.moved=true;if(G.drag.moved){st.end=G.drag.e0+dx/G.drag.step*(W/svg.getBoundingClientRect().width);redraw();svg.querySelector('.cx').setAttribute('opacity',0);return}}
+  if(G.drag&&G.p.size===1){const dx=e.clientX-G.drag.x0;if(Math.abs(dx)>4)G.drag.moved=true;if(G.drag.moved){st.end=G.drag.e0+dx/G.drag.step*(W/svg.getBoundingClientRect().width);redraw();o.sync();svg.querySelector('.cx').setAttribute('opacity',0);return}}
   show(e)};
  svg.onpointerup=svg.onpointercancel=e=>{G.p.delete(e.pointerId);if(G.p.size<2)G.pin=null;if(!G.p.size)G.drag=null};
  svg.onpointerleave=e=>{if(G.p.size)return;cx.setAttribute('opacity',0);lg.innerHTML=lab(n-1)};
@@ -233,12 +241,16 @@ function drawK(){
  if(!cur){[D,Wk,M].forEach(s=>s.innerHTML='');return}
  const B=dailyBars(cur.price),I=cur.instD,im={};
  if(I)I.d.forEach((d,i)=>im[d]={f:I.f[i],t:I.t[i],de:I.de[i]});
+ // 集保週資料對齊到每天：用當天之前最近一週的數字 [比例, 較前週變化, 資料日期]
+ const Hd=cur.hold,big=[],small=[];
+ if(Hd&&Hd.d.length){let j=-1;for(const x of B){while(j+1<Hd.d.length&&Hd.d[j+1]<=x.d)j++;
+  big.push(j<0?null:[Hd.big[j],j?Hd.big[j]-Hd.big[j-1]:null,Hd.d[j]]);small.push(j<0?null:[Hd.small[j],j?Hd.small[j]-Hd.small[j-1]:null,Hd.d[j]])}}
  const data={D:B,W:groupBars(B,weekKey),M:groupBars(B,d=>d.slice(0,7))};
- if(KS.code!==cur.code){const wide=(D.clientWidth||600)>=900;KS.code=cur.code;KS.D={n:wide?500:125,end:0};KS.W={n:wide?156:52,end:0};KS.M={n:wide?60:36,end:0}}
+ if(KS.code!==cur.code){const wide=(D.clientWidth||600)>=900;KS.code=cur.code;KS.D={n:wide?500:66,end:0};KS.W={n:wide?156:52,end:0};KS.M={n:wide?60:36,end:0}}
  const ym=d=>d.slice(0,7).replace('-','/'),md=d=>d.slice(5).replace('-','/');
- const opt={D:{mas:[5,20,60],panes:['vol','kd','inst'],inst:im,dlab:(d,n)=>n>260?ym(d):md(d),dname:x=>x.d},
+ const opt={D:{mas:[5,20,60],panes:['vol','kd','inst','big','small'],inst:im,big:Hd?big:null,small:Hd?small:null,dlab:(d,n)=>n>260?ym(d):md(d),dname:x=>x.d},
   W:{mas:[5,10,20],panes:[],dlab:ym,dname:x=>'週 '+md(x.k)+'–'+md(x.d2)},
-  M:{mas:[3,6,12],panes:[],dlab:(d,n)=>n>40?d.slice(0,4):ym(d),dname:x=>x.k.replace('-',' 年 ')+' 月'}};
+  M:{mas:[3,6,12],panes:[],dlab:ym,dname:x=>x.k.replace('-',' 年 ')+' 月'}};
  for(const [k,svg] of [['D',D],['W',Wk],['M',M]]){const o=opt[k];o.st=KS[k];
   o.info=(a,b,n,len)=>{$('kr'+k).textContent=`${a.replaceAll('-','/')} – ${b.replaceAll('-','/')}，${n} 根${n<len?'（可拖曳看更早）':''}`};
   o.sync=()=>kTools(k,data[k].length);kChart(svg,data[k],o);o.sync();

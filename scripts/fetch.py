@@ -2,15 +2,23 @@
 
 輸出
   data/index.json      追蹤清單（代號、名稱、產業）與更新時間
-  data/s/<代號>.json    單一股票的股價、本益比、月營收、法人買賣超、EPS
+  data/s/<代號>.json    單一股票的股價、本益比、月營收、法人買賣超、EPS、集保大戶／散戶持股比例
+
+集保股權分散（每週）不在 FinMind 免費方案，改從集保結算所抓：
+  最新一週：開放資料 CSV（一次含全部股票）
+  過去約一年：集保「股權分散表查詢」頁面逐週補，第一次跑會比較久，之後只補缺的週
 
 某一項抓取失敗時保留上一次成功的資料，不會讓網站變空白。
 只用 Python 內建模組，不需要安裝套件。
 """
 from __future__ import annotations
 
+import csv
+import http.cookiejar
+import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -26,6 +34,11 @@ TOKEN = os.environ.get("FINMIND_TOKEN", "").strip()
 INTERVAL = 0.8 if TOKEN else 1.3
 TW = timezone(timedelta(hours=8))
 TODAY = datetime.now(TW).date()
+
+TDCC_OD = "https://opendata.tdcc.com.tw/getOD.ashx?id=1-5"
+TDCC_Q = "https://www.tdcc.com.tw/portal/zh/smWeb/qryStock"
+TDCC_BUDGET = int(os.environ.get("TDCC_BUDGET", "2500"))  # 每次執行最多查幾次歷史週資料
+UA = {"User-Agent": "Mozilla/5.0 (snowball)"}
 
 _last = 0.0
 calls = 0
@@ -177,6 +190,86 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
     return s
 
 
+# ---------- 集保股權分散：千張大戶（第 15 級，超過 1,000 張）、100 張以下散戶（第 1–9 級） ----------
+def hold_split(lv: dict[int, float]) -> tuple[float, float]:
+    return round(lv.get(15, 0.0), 2), round(sum(lv.get(i, 0.0) for i in range(1, 10)), 2)
+
+
+def iso(ymd: str) -> str:
+    return f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
+
+
+def tdcc_latest() -> dict[str, tuple[str, float, float]]:
+    req = urllib.request.Request(TDCC_OD, headers=UA)
+    with urllib.request.urlopen(req, timeout=120) as r:
+        text = r.read().decode("utf-8-sig", errors="replace")
+    lv, dt = defaultdict(dict), {}
+    for row in csv.reader(io.StringIO(text)):
+        if len(row) < 6 or not row[2].strip().isdigit():
+            continue
+        code = row[1].strip()
+        lv[code][int(row[2])] = float(row[5] or 0)
+        dt[code] = row[0].strip()
+    return {c: (iso(dt[c]), *hold_split(lv[c])) for c in lv}
+
+
+class Tdcc:
+    """集保「股權分散表查詢」：可查過去約 51 週，每次查一檔一週。"""
+
+    def __init__(self):
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.op.addheaders = list(UA.items())
+        self.left, self.calls, self.token, self.dates = TDCC_BUDGET, 0, None, []
+        self._read(self.op.open(TDCC_Q, timeout=60).read().decode("utf-8", "replace"))
+        if not (self.token and self.dates):
+            raise RuntimeError("集保查詢頁格式改變")
+
+    def _read(self, html: str) -> str:
+        m = re.search(r'name="SYNCHRONIZER_TOKEN" value="([^"]+)"', html)
+        if m:
+            self.token = m.group(1)
+        d = re.findall(r'<option value="(\d{8})"', html)
+        if d:
+            self.dates = d
+        return html
+
+    def query(self, code: str, ymd: str) -> tuple[float, float] | None:
+        self.left -= 1
+        self.calls += 1
+        time.sleep(0.3)
+        body = urllib.parse.urlencode({"SYNCHRONIZER_TOKEN": self.token, "SYNCHRONIZER_URI": "/portal/zh/smWeb/qryStock",
+                                       "method": "submit", "firDate": self.dates[0], "scaDate": ymd,
+                                       "sqlMethod": "StockNo", "stockNo": code, "stockName": ""}).encode()
+        html = self._read(self.op.open(TDCC_Q, body, timeout=60).read().decode("utf-8", "replace"))
+        lv = {}
+        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html[html.rfind("<table"):], re.S):
+            cells = re.findall(r"<td[^>]*>\s*(.*?)\s*</td>", row, re.S)
+            if len(cells) == 5 and cells[0].isdigit() and int(cells[0]) <= 15:
+                lv[int(cells[0])] = float(cells[4].replace(",", "") or 0)
+        return hold_split(lv) if lv else None
+
+
+def update_hold(s: dict, code: str, latest: dict, tdcc: Tdcc | None) -> None:
+    old = s.get("hold") or {}
+    h = {d: (b, sm) for d, b, sm in zip(old.get("d", []), old.get("big", []), old.get("small", []))}
+    if code in latest:
+        d, b, sm = latest[code]
+        h[d] = (b, sm)
+    if tdcc:
+        for ymd in tdcc.dates:
+            if iso(ymd) in h:
+                continue
+            if tdcc.left <= 0:
+                break
+            r = tdcc.query(code, ymd)
+            if r is None:  # 查不到（例如代號不在集保）就不再試這一檔
+                break
+            h[iso(ymd)] = r
+    ds = sorted(h)[-160:]
+    if ds:
+        s["hold"] = {"d": ds, "big": [h[d][0] for d in ds], "small": [h[d][1] for d in ds]}
+
+
 def main() -> int:
     codes = load_codes()
     (OUT / "s").mkdir(parents=True, exist_ok=True)
@@ -187,11 +280,25 @@ def main() -> int:
     except Exception as e:
         print("股票清單抓取失敗：", e)
 
+    latest, tdcc = {}, None
+    try:
+        latest = tdcc_latest()
+    except Exception as e:
+        print("集保開放資料抓取失敗：", e)
+    try:
+        tdcc = Tdcc()
+    except Exception as e:
+        print("集保查詢頁連線失敗：", e)
+
     listing, ok, bad = [], 0, []
     for code in codes:
         path = OUT / "s" / f"{code}.json"
         old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         s = fetch_stock(code, info.get(code, {}), old)
+        try:
+            update_hold(s, code, latest, tdcc)
+        except Exception as e:
+            s["errors"].append(f"集保: {e}")
         if "price" in s:
             path.write_text(json.dumps(s, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             listing.append({"code": code, "name": s["name"], "ind": s["ind"]})
@@ -202,7 +309,7 @@ def main() -> int:
     idx = {"updated": datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "source": "FinMind", "stocks": listing,
            "calls": calls, "problems": bad[:50]}
     (OUT / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"完成：{ok}/{len(codes)} 檔，呼叫 {calls} 次，問題 {len(bad)} 筆")
+    print(f"完成：{ok}/{len(codes)} 檔，呼叫 FinMind {calls} 次、集保 {tdcc.calls if tdcc else 0} 次，問題 {len(bad)} 筆")
     return 0 if ok else 1
 
 
