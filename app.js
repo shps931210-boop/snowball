@@ -705,7 +705,7 @@ renderGh();renderPending();pollPending();
 
 /* ---------- 大盤 ---------- */
 let MK=null,mkLoading=null;const MS={tab:'pe',yr:5,kp:'D',tr:250,side:'sect',K:{}};
-const ZN=[['便宜','var(--b1)'],['偏低','var(--b2)'],['合理','var(--b3)'],['偏高','var(--b4)'],['昂貴','var(--b5)']];
+const ZN=[['便宜','var(--b1)'],['低估','var(--b2)'],['合理','var(--b3)'],['偏貴','var(--b4)'],['昂貴','var(--b5)']];
 // 大盤評價：> 1.0 昂貴、0.5～1.0 偏貴、−0.5～0.5 合理、−1.0～−0.5 低估、< −1.0 便宜
 const MZ=[-1,-.5,.5,1];
 const zoneOf=z=>z<MZ[0]?0:z<MZ[1]?1:z<=MZ[2]?2:z<=MZ[3]?3:4;
@@ -759,7 +759,7 @@ function drawPE(S){const svg=$('mPE');document.querySelectorAll('#mYr button').f
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=clamp(Math.round(((e.clientX-r.left)*W/r.width-L)/(R-L)*(n-1)),0,n-1),cx=svg.querySelector('.cx'),cd=svg.querySelector('.cd');
   cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);cd.setAttribute('cx',X(i));cd.setAttribute('cy',Y(a[i]));cd.setAttribute('opacity',1);tip(i)};
  svg.onpointerleave=()=>{svg.querySelector('.cx').setAttribute('opacity',0);svg.querySelector('.cd').setAttribute('opacity',0);tip(n-1)};
- $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍，依標準差切分（−1σ／−0.5σ／+0.5σ／+1σ，σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 偏低、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏高、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
+ $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍，依標準差切分（−1σ／−0.5σ／+0.5σ／+1σ，σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 低估、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏貴、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
  const P=MK.pe,rows=[];for(let i=P.m.length-1;i>=Math.max(0,P.m.length-24);i--){const zz=(P.pe[i]-S.mu)/S.sd;rows.push(`<tr><td>${esc(P.m[i].replace('-','/'))}${i===P.m.length-1?' <span class="tag">本月</span>':''}</td><td class="num">${P.pe[i].toFixed(2)}</td><td style="color:${ZN[zoneOf(zz)][1]};font-weight:600">${ZN[zoneOf(zz)][0]}</td><td class="num">${fmt(P.idx[i],2)}</td></tr>`)}
  $('mPETbl').innerHTML=`<thead><tr><th>年月</th><th>本益比（倍）</th><th>位階（${MS.yr}年）</th><th>加權指數（月底）</th></tr></thead><tbody>${rows.join('')}</tbody>`;
  $('mMem').innerHTML=(P.members||[]).map(x=>`${esc(x.name)} ${esc(x.code)}（${x.w}%）`).join('、')+'。成分股依目前市值選出、權重為目前市值占比；市值用收盤價 × 目前已發行股數估算，虧損公司當月不列入。';
@@ -842,7 +842,7 @@ async function renderHome(){
   {k:'win',t:'贏勢股',s:'總分最高',L:byScore,row:(r,i,rk)=>`${rk<3?med(rk):`<span class="hno">${rk+1}</span>`}<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${hex(r.R)}`,rk:r=>r.R.score},
   {k:'mine',t:esc(g.name),s:'依總分',L:mine,row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}${hex(r.R)}`,go:'watchlist',empty:'自選組合還沒有股票，到「自選股」頁加入。'},
   {k:'val',t:'價值股',s:'本益比位階最便宜',L:nonEtf.filter(r=>r.pez.z!=null).sort((a,b)=>a.pez.z-b.pez.z),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}`},
-  {k:'mom',t:'動能股',s:'獲利動能強',L:nonEtf.filter(r=>r.mom!=null&&r.mom>0).sort((a,b)=>b.mom-a.mom),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="近四季 EPS 比前四季">獲利擴大 ${fmt(r.mom*100,1)}</span>`}];
+  {k:'mom',t:'動能股',s:'獲利擴大、虧損縮小、由虧轉盈',L:nonEtf.filter(r=>r.md&&r.md.g).sort((a,b)=>momKey(b)-momKey(a)),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="營運成長，可以研究（近四季 EPS 比前四季）">${r.md.t}${r.md.v!=null?' '+fmt(r.md.v*100,1):''}</span>`}];
  $('hRanks').innerHTML=cols.map(C=>{const n=HS.more[C.k]?10:5,L=C.L.slice(0,n),rk=C.rk?ranks(L,C.rk):L.map((_,i)=>i);
   const btn=C.go?`<button data-go="${C.go}">全部 →</button>`:C.L.length>5?`<button data-more="${C.k}">${HS.more[C.k]?'收合 ↑':'更多 →'}</button>`:'';
   return`<div class="panel hrank"><div class="hrh"><b>${C.t}</b><small>${C.s}</small>${btn}</div>${L.length?L.map((r,i)=>`<div class="hrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">${C.row(r,i,rk[i])}</div>`).join(''):`<p class="hempty">${C.empty||'目前沒有符合的股票。'}</p>`}</div>`}).join('');
