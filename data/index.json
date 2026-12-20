@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20 12:58",
+ "updated": "2026-12-20 13:50",
  "source": "FinMind",
  "stocks": [
   {
@@ -313,10 +313,19 @@
    "ind": "電腦及週邊設備業"
   }
  ],
- "calls": 301,
+ "calls": 303,
  "problems": [
-  "5289 月營收: FinMind 額度已用完；EPS: FinMind 額度已用完",
-  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完",
-  "7822 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完"
+  "8299 本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "3105 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "3665 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "6446 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "2368 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "1815 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "3017 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "3533 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "2324 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "5289 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
+  "7822 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完"
  ]
 }
