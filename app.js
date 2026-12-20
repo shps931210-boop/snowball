@@ -160,6 +160,19 @@ function renderForecast(s){
  <b>限制</b>：這是用過去成長率外推的簡單模型，不是法人或公司財測，不會反映新產品、景氣反轉或匯率變化，越後面的年份誤差越大，只能當參考。`;
 }
 const svg=$('chart');
+// 走勢分段：用「轉折點」切段（價格從高點回落或從低點反彈超過門檻才算轉折），每段漲幅 > +5% 為上升、< −5% 為下跌、其餘持平
+function segsOf(c,thr){const n=c.length;if(n<3)return[];const piv=[0];let dir=0,ext=0;
+ for(let i=1;i<n;i++){
+  if(dir>=0&&c[i]>c[ext]){if(dir===0&&c[i]/c[0]-1<thr){}else{dir=1}ext=i}
+  if(dir<=0&&c[i]<c[ext]){if(dir===0&&1-c[i]/c[0]<thr){}else{dir=-1}ext=i}
+  if(dir===1&&c[i]<c[ext]*(1-thr)){piv.push(ext);dir=-1;ext=i}
+  else if(dir===-1&&c[i]>c[ext]*(1+thr)){piv.push(ext);dir=1;ext=i}
+  else if(dir===0&&i===n-1){}
+ }
+ if(piv.at(-1)!==n-1)piv.push(n-1);
+ const raw=[];for(let k=0;k<piv.length-1;k++){const a=piv[k],b=piv[k+1];if(b<=a)continue;const ch=c[b]/c[a]-1;raw.push({a,b,ch,dir:ch>.05?1:ch<-.05?-1:0})}
+ const out=[];for(const r of raw){const l=out.at(-1);if(l&&l.dir===r.dir){l.b=r.b;l.ch=c[l.b]/c[l.a]-1}else out.push({...r})}
+ return out}
 function trendOf(c){const n=c.length;let sx=0,sy=0,sxx=0,sxy=0;for(let i=0;i<n;i++){sx+=i;sy+=c[i];sxx+=i*i;sxy+=i*c[i]}
  const b=(n*sxy-sx*sy)/(n*sxx-sx*sx||1),a=(sy-b*sx)/n,f0=a,f1=a+b*(n-1),my=sy/n;let ss=0,sr=0;for(let i=0;i<n;i++){ss+=(c[i]-my)**2;sr+=(c[i]-a-b*i)**2}
  const chg=f0>0?f1/f0-1:0,r2=ss?1-sr/ss:0;return{f0,f1,chg,r2,dir:chg>.05?1:chg<-.05?-1:0}}
@@ -175,16 +188,23 @@ function draw(){
  const path=a=>a.map((p,i)=>p==null?'':(a[i-1]==null?'M':'L')+X(i).toFixed(1)+','+Y(p).toFixed(1)).join('');
  // 趨勢判斷：對這段期間的收盤價做線性回歸，看回歸線從頭到尾的漲跌幅
  const tr=trendOf(c),tcol=tr.dir>0?'var(--up)':tr.dir<0?'var(--dn)':'var(--mut)';
+ const thr={22:.04,66:.06,130:.08,250:.1}[range]||.08,sg=segsOf(c,thr),cur0=sg.at(-1);
+ const sc=d=>d>0?'var(--up)':d<0?'var(--dn)':'var(--mut)',sn=d=>d>0?'上升':d<0?'下跌':'持平';
+ const bands=sg.map(q=>{const x0=X(q.a),x1=X(q.b),w=x1-x0;return`<rect x="${x0}" y="${T}" width="${Math.max(1,w)}" height="${PH-T}" fill="${sc(q.dir)}" opacity=".08"><title>${esc(ds[q.a])} ～ ${esc(ds[q.b])}：${sn(q.dir)} ${pct(q.ch)}</title></rect>`+
+  (w>84?`<text x="${x0+w/2}" y="${PH-6}" font-size="12" font-weight="700" fill="${sc(q.dir)}" text-anchor="middle">${q.dir>0?'▲':q.dir<0?'▼':'▬'}${sn(q.dir)} ${pct(q.ch,0)}</text>`:'')+
+  `<line x1="${x1}" x2="${x1}" y1="${T}" y2="${PH}" stroke="${sc(q.dir)}" opacity=".25"/>`}).join('');
+ const boxTxt=cur0?`目前走勢：${sn(cur0.dir)}`:'',boxSub=cur0?`${esc(ds[cur0.a].slice(5))} 起 ${pct(cur0.ch)}`:'';
+ const box=cur0?`<g><rect x="${L+6}" y="${T+4}" width="150" height="46" rx="8" fill="var(--card)" stroke="${sc(cur0.dir)}" stroke-width="2"/><text x="${L+16}" y="${T+24}" font-size="15" font-weight="700" fill="${sc(cur0.dir)}">${cur0.dir>0?'▲':cur0.dir<0?'▼':'▬'} ${boxTxt}</text><text x="${L+16}" y="${T+41}" font-size="12" fill="var(--mut)">${boxSub}</text></g>`:'';
  const trendSvg=`<line x1="${X(0)}" y1="${Y(tr.f0)}" x2="${X(n-1)}" y2="${Y(tr.f1)}" stroke="${tcol}" stroke-width="2.5" stroke-dasharray="8 5" opacity=".9"/>`;
  const rl={22:'近 1 個月',66:'近 3 個月',130:'近 6 個月',250:'近 1 年'}[range]||'這段期間';
- $('trendTag').className='trendtag '+(tr.dir>0?'t-up':tr.dir<0?'t-dn':'t-flat');$('trendTag').textContent=(tr.dir>0?'▲ 上升趨勢':tr.dir<0?'▼ 下跌趨勢':'▬ 持平趨勢')+(tr.dir&&tr.r2<.3?'（不明顯）':'');
- $('trendNote').innerHTML=`${rl}趨勢線（虛線）從 ${fmt(tr.f0,pxd(tr.f0))} 到 ${fmt(tr.f1,pxd(tr.f1))}，變動 <b class="${cls(tr.chg)}">${pct(tr.chg)}</b>，貼合度 R² ${tr.r2.toFixed(2)}。判斷規則：對${rl}的每日收盤價畫一條最貼近的直線（線性回歸），直線漲幅超過 +5% 為上升、跌幅超過 −5% 為下跌、介於兩者之間為持平；R² 低於 0.3 代表價格來回震盪、趨勢不明顯。切換上方 1月／3月／6月／1年 會重新判斷。`;
+ $('trendTag').className='trendtag '+(tr.dir>0?'t-up':tr.dir<0?'t-dn':'t-flat');$('trendTag').textContent='整段：'+(tr.dir>0?'▲ 上升趨勢':tr.dir<0?'▼ 下跌趨勢':'▬ 持平趨勢')+(tr.dir&&tr.r2<.3?'（不明顯）':'');
+ $('trendNote').innerHTML=`${rl}趨勢線（虛線）從 ${fmt(tr.f0,pxd(tr.f0))} 到 ${fmt(tr.f1,pxd(tr.f1))}，變動 <b class="${cls(tr.chg)}">${pct(tr.chg)}</b>，貼合度 R² ${tr.r2.toFixed(2)}。判斷規則：對${rl}的每日收盤價畫一條最貼近的直線（線性回歸），直線漲幅超過 +5% 為上升、跌幅超過 −5% 為下跌、介於兩者之間為持平；R² 低於 0.3 代表價格來回震盪、趨勢不明顯。<br>底色區間：價格從高點回落、或從低點反彈超過 ${(thr*100).toFixed(0)}%，就視為一次轉折，切成一段；每段漲幅超過 +5% 標紅色「上升」、跌幅超過 −5% 標綠色「下跌」，其餘灰色「持平」。左上角框框是最後一段，也就是目前的走勢。切換上方 1月／3月／6月／1年 會重新判斷。`;
  const vm=Math.max(...v),bw=Math.max(1,(R-L)/n*.7),col=c[n-1]>=c[0]?'var(--up)':'var(--dn)';
  let g='';for(let k=0;k<=4;k++){const p=mn-pad+(mx-mn+2*pad)*k/4,y=Y(p);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${R+6}" y="${y+4}" font-size="12" fill="var(--mut)">${fmt(p,p<100?1:0)}</text>`}
  const xs=[0,Math.floor(n/2),n-1].map(i=>`<text x="${Math.min(Math.max(X(i),L+20),R-20)}" y="${H-3}" font-size="12" fill="var(--mut)" text-anchor="middle">${esc(ds[i].slice(5))}</text>`).join('');
  const bars=v.map((x,i)=>`<rect x="${X(i)-bw/2}" y="${VT+VH*(1-x/vm)}" width="${bw}" height="${VH*x/vm}" fill="${i&&c[i]<c[i-1]?'var(--dn)':'var(--up)'}" opacity=".45"/>`).join('');
- svg.innerHTML=`<defs><linearGradient id="gf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+g+bars+`<path d="${path(c)}L${X(n-1)},${PH}L${X(0)},${PH}Z" fill="url(#gf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/>`+
- ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+trendSvg+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ svg.innerHTML=`<defs><linearGradient id="gf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+bands+g+bars+`<path d="${path(c)}L${X(n-1)},${PH}L${X(0)},${PH}Z" fill="url(#gf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/>`+
+ ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+trendSvg+box+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.round((e.clientX-r.left-L)/(R-L)*(n-1));if(i<0||i>=n)return;const cx=svg.querySelector('#cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);
   $('tip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　量 ${fmt(v[i])} 張`+(a20[i]?`　<span style="color:#f0a400">MA20 ${fmt(a20[i],1)}</span>`:'')+(a60[i]?`　<span style="color:var(--blue2)">MA60 ${fmt(a60[i],1)}</span>`:'')};
 }
