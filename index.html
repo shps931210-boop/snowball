@@ -424,12 +424,83 @@ footer{font-size:12.5px;line-height:1.7}
 .navmv{min-height:38px;padding:0;font-size:16px}
 .navmv:disabled{opacity:.3;cursor:default}
 </style>
+<style>
+/* ---------- 族群 ---------- */
+.ggrid{display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:1050px){.ggrid{grid-template-columns:1fr}}
+.glist{padding:0;overflow:hidden;position:sticky;top:calc(var(--hh,60px) + 16px);max-height:calc(100vh - var(--hh,60px) - 32px);display:flex;flex-direction:column}
+@media(max-width:1050px){.glist{position:static;max-height:none}}
+.gsearch{padding:14px 14px 4px}
+.gsearch input{width:100%;min-height:42px;font-size:15px}
+.gtabs{margin:4px 0 0;padding:0 8px;overflow-x:auto;scrollbar-width:none;flex:none}
+.gtabs button{padding:0 12px;font-size:15px;white-space:nowrap}
+.gtabs button small{font-size:12px;margin-inline-start:4px;opacity:.75}
+#gList{overflow-y:auto;flex:1;min-height:0}
+.grw,.ghead{display:grid;grid-template-columns:minmax(0,1fr) 50px 74px 92px 74px;align-items:center;gap:6px;padding:10px 14px}
+.ghead{font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);padding-block:8px;flex:none}
+.ghead button{all:unset;cursor:pointer;text-align:end;line-height:1.3;border-radius:4px}
+.ghead button:first-child{text-align:start}
+.ghead button:focus-visible{outline:2px solid var(--blue2)}
+.ghead button.on{color:var(--ink);font-weight:700}
+.ghead button span{font-size:10px;margin-inline-start:2px}
+.grw{border-bottom:1px solid var(--line);cursor:pointer}
+.grw:hover{background:var(--zone)}
+.grw.sel{background:color-mix(in srgb,var(--blue2) 12%,transparent);box-shadow:inset 3px 0 0 var(--blue2)}
+.grw>span{text-align:end;font-variant-numeric:tabular-nums;font-size:15px}
+.gnm b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gnm small{color:var(--mut);font-size:12px}
+.grw .whex{width:30px;height:34px;justify-self:end}.grw .whex b{font-size:12px}
+.gna{color:var(--mut);font-size:13px}
+.gz{display:inline-block;font-size:12px;padding:3px 6px;border:1px solid;border-radius:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gmem{background:var(--zone);border-bottom:1px solid var(--line);padding:10px 12px 12px}
+.gmem .gmh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:0 2px 8px}
+.gmem .gmh b{color:var(--ink);font-size:14px}
+.gmem .gmh button{margin-inline-start:auto;min-height:30px;font-size:13px;padding:0 10px}
+.gmt{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);border-radius:8px;overflow:hidden}
+.gmt th{font-size:12px;color:var(--mut);font-weight:500;padding:7px 8px;text-align:end;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+.gmt th:first-child,.gmt td:first-child{text-align:start}
+.gmt th.on{color:var(--ink);font-weight:700}
+.gmt td{padding:8px;text-align:end;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.gmt tr:last-child td{border-bottom:0}
+.gmt tbody tr{cursor:pointer}.gmt tbody tr:hover td{background:var(--zone)}
+.gmt td small{display:block;color:var(--mut);font-size:11px}
+.gmt tr.hit td{background:color-mix(in srgb,var(--gold) 16%,transparent)}
+.gmt .whex{width:28px;height:32px}.gmt .whex b{font-size:11px}
+.gmore{display:block;width:100%;margin-top:8px;min-height:34px;font-size:13px}
+.gfoot{padding:10px 14px;margin:0;border-top:1px solid var(--line);flex:none}
+.gtop{padding:18px 22px}
+.gtt{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.gtt h2{margin:0;font-size:22px}
+.gtt .gbig{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.gtt small{color:var(--mut);font-size:13px}
+.gstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px 16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.gstats div{font-size:12px;color:var(--mut)}
+.gstats b{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+.gstats b small{font-size:12px;color:var(--mut);font-weight:500}
+.gstats b .up,.gstats b .dn{font-weight:700}
+.gstats .whex{width:28px;height:32px}.gstats .whex b{font-size:11px;margin:0;color:#fff}
+#gK{height:460px;touch-action:none}
+@media(max-width:600px){#gK{height:380px}}
+.gcg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
+@media(max-width:600px){.gcg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gcg div{font-size:12px;color:var(--mut)}
+.gcg b{display:block;margin-top:3px;font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+.grk{display:grid;grid-template-columns:96px minmax(0,1fr) 92px 92px;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+.grk i{display:block;height:8px;border-radius:99px;background:var(--zone);overflow:hidden}
+.grk i em{display:block;height:100%;background:var(--blue2);border-radius:99px}
+.grk span:nth-child(3){text-align:end;color:var(--mut)}.grk span:nth-child(3) b{color:var(--ink)}
+.grk span:nth-child(4){text-align:end;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.grk{grid-template-columns:80px minmax(0,1fr) 78px;}.grk span:nth-child(4){grid-column:2/4;text-align:start;margin-top:-6px;font-size:13px}}
+.gempty{padding:40px 16px;text-align:center;color:var(--mut)}
+@media(max-width:600px){.grw,.ghead{grid-template-columns:minmax(0,1fr) 32px 64px 70px 60px;gap:4px;padding-inline:10px}.grw>span{font-size:13px}.gz{font-size:11px;padding:2px 3px}.gnm b{white-space:normal;font-size:14px;line-height:1.3}.grw .whex{width:26px;height:30px}.grw .whex b{font-size:11px}.gmt{font-size:13px}.gmt th,.gmt td{padding:7px 5px}}
+.gstats b small{white-space:nowrap}
+</style>
 </head>
 <body>
 <header><div class="bar">
 <h1>Snowball <span>投資研究站</span></h1>
 <button class="ghost navedit" id="navEdit" title="修改分頁名稱與順序" aria-label="修改分頁名稱與順序">✎ 分頁設定</button>
-<nav><a href="#home" data-n="home">首頁</a><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a></nav>
+<nav><a href="#home" data-n="home">首頁</a><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a><a href="#groups" data-n="groups">族群</a></nav>
 </div></header>
 
 <main>
@@ -607,6 +678,29 @@ footer{font-size:12.5px;line-height:1.7}
 <div class="mlist" id="mList"></div>
 <p class="note" id="mListNote"></p>
 </div>
+</div>
+</div>
+</section>
+<section data-v="groups">
+<div class="ggrid">
+<div class="panel glist">
+<div class="gsearch"><input id="gQ" type="search" placeholder="搜尋族群或股票代號／名稱" autocomplete="off" aria-label="搜尋族群或股票"></div>
+<div class="mtabs gtabs" id="gTabs" role="tablist"></div>
+<div class="ghead" id="gHead"></div>
+<div id="gList"><p class="note" style="padding:16px">族群資料讀取中…</p></div>
+<p class="note gfoot" id="gFoot"></p>
+</div>
+<div class="gdet" id="gDet">
+<div class="panel gtop" id="gTop"></div>
+<div class="panel" id="gSum"></div>
+<div class="panel" id="gKP">
+<div class="mrow"><h3 style="margin:0">族群 K 線 <small class="q" id="gKSub"></small></h3><div class="tools" id="gKR"></div></div>
+<svg id="gK" class="mchart" role="img" aria-label="族群指數 K 線圖"></svg>
+<p class="note" id="gKInfo"></p>
+<p class="note" id="gKNote"></p>
+</div>
+<div class="panel" id="gChip"></div>
+<div class="panel" id="gRank"></div>
 </div>
 </div>
 </section>

@@ -236,7 +236,7 @@ function groupBars(B,key){const out=[];for(const b of B){const k=key(b.d),g=out.
 const weekKey=d=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7);return t.toISOString().slice(0,10)};
 function kdSeries(B,n=9){let k=50,d=50;return B.map((b,i)=>{if(i<n-1)return null;let hi=-Infinity,lo=Infinity;for(let j=i-n+1;j<=i;j++){hi=Math.max(hi,B[j].h);lo=Math.min(lo,B[j].l)}
  const rsv=hi===lo?50:(b.c-lo)/(hi-lo)*100;k=k*2/3+rsv/3;d=d*2/3+k/3;return[k,d]})}
-const MA_COL=['#f0a400','#c2185b','var(--blue2)'],INST_COL={f:'#2f6bff',t:'#f08c00',de:'#8e44ad'},INST_NM={f:'外資',t:'投信',de:'自營商'};
+const MA_COL=['#f0a400','#c2185b','var(--blue2)','#14a3b8'],INST_COL={f:'#2f6bff',t:'#f08c00',de:'#8e44ad'},INST_NM={f:'外資',t:'投信',de:'自營商'};
 const HOLD_COL={big:'#c2185b',small:'#00897b'};
 const kFmt=p=>fmt(p,p<100?2:p<1000?1:0);
 function kChart(svg,B,o){
@@ -839,10 +839,104 @@ $('home').onclick=e=>{const m=e.target.closest('[data-more]');if(m){HS.more[m.da
  const r=e.target.closest('[data-c]');if(r){location.hash='stock';showStock(r.dataset.c);scrollTo(0,0)}};
 $('home').onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('[data-c]'))e.target.click()};
 
+/* ---------- 族群 ---------- */
+let GR=null,grLoad=null,grScore=null;
+const GS={tab:'全部',sort:'pct',dir:-1,sel:null,open:innerWidth>1050,q:'',hit:null,ms:'pct',md:-1,more:false,K:null,kid:null,gk:{}};
+const GTABS=['全部','電子','傳產','金融'];
+async function loadGroups(){if(GR)return GR;if(!grLoad)grLoad=fetch('data/groups.json?'+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);GR=await grLoad;grLoad=null;return GR}
+async function getGK(id){if(GS.gk[id])return GS.gk[id];try{const r=await fetch('data/g/'+encodeURIComponent(id)+'.json?'+(GR?.updated||''));if(!r.ok)return null;return GS.gk[id]=await r.json()}catch(e){return null}}
+// 有追蹤的股票才有總分（算法同「買賣訊號」頁）
+async function grScores(){if(grScore)return grScore;await idxReady;
+ if(!homeRows){const data=await Promise.all(INDEX.stocks.map(s=>getStock(s.code)));
+  homeRows=INDEX.stocks.map((x,i)=>{const s=data[i];if(!s||!s.price||!s.price.c||s.price.c.length<60)return null;try{return wCalc(s,x.code)}catch(e){return null}}).filter(Boolean)}
+ grScore=Object.fromEntries(homeRows.map(r=>[r.c,r]));return grScore}
+const gArrow=(v,d=2)=>v==null||!isFinite(v)?'<span class="gna">—</span>':`<span class="${cls(v)}">${v>0?'▲':v<0?'▼':''}${fmt(Math.abs(v),d)}%</span>`;
+const gZ=z=>{if(z==null)return'<span class="gna">—</span>';const k=stZone(z),c=ZN[k][1];return`<span class="gz" style="color:${c};border-color:${c};background:color-mix(in srgb,${c} 14%,transparent)">${ZN[k][0]} ${z>0?'+':''}${z.toFixed(2)}</span>`};
+const scColor=s=>VERD.find(v=>s>=v[0])[2];
+const gHex=(s,t)=>s==null?'<span class="gna">—</span>':`<span class="whex" style="--sc:${scColor(s)}" title="${esc(t||'總分')}"><b class="num">${Math.round(s)}</b></span>`;
+// 族群的平均總分、今年獲利提升（只算有追蹤的成分股）
+function gExtra(g){const S=grScore||{},rs=g.members.map(m=>S[m[0]]).filter(Boolean);
+ const sc=rs.length?rs.reduce((a,r)=>a+r.R.score,0)/rs.length:null,ee=rs.map(r=>r.eE[0]).filter(x=>x!=null);
+ return{sc,ns:rs.length,ee:ee.length?ee.reduce((a,b)=>a+b,0)/ee.length*100:null,ne:ee.length}}
+const G_COLS=[['name','分類名稱'],['sc','平均<br>總分'],['pct','漲跌幅'],['pez','本益比<br>位階'],['rel','相對<br>大盤']];
+function gVal(g,k){if(k==='sc')return g.x.sc;if(k==='name')return g.name;return g[k]}
+function gFiltered(){const q=GS.q.trim();let L=GR.groups.filter(g=>GS.tab==='全部'||g.tab===GS.tab);GS.hit=null;
+ if(q){const byName=L.filter(g=>g.name.includes(q));if(byName.length)L=byName;else{const m=L.filter(g=>g.members.some(x=>x[0]===q||x[1].includes(q)));if(m.length){L=m;GS.hit=q}else L=[]}}
+ const k=GS.sort,d=GS.dir;return L.slice().sort((a,b)=>{const x=gVal(a,k),y=gVal(b,k);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return-1;return(k==='name'?x.localeCompare(y,'zh-Hant'):x-y)*d})}
+const M_COLS=[['name','股票名稱'],['px','股價'],['pct','漲跌幅'],['rel','相對族群'],['sc','總分']];
+function gMembers(g){const S=grScore||{},hit=GS.hit;
+ let L=g.members.map(m=>({c:m[0],n:m[1],px:m[2],pct:m[3],val:m[4],rel:m[3]-g.pct,sc:S[m[0]]?S[m[0]].R.score:null,R:S[m[0]]?.R}));
+ const k=GS.ms,d=GS.md;L.sort((a,b)=>{if(k==='name')return a.c.localeCompare(b.c)*d;const x=a[k],y=b[k];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return-1;return(x-y)*d});
+ const lim=GS.more?L.length:30,sh=L.slice(0,lim);if(hit){const h=L.find(r=>r.c===hit||r.n.includes(hit));if(h&&!sh.includes(h))sh.push(h)}
+ return`<div class="gmem"><div class="gmh"><b>成分股</b>列出 ${sh.length} / ${g.n} 檔・當日有成交 ${g.nq} 檔<button class="ghost gtodet" type="button">看族群 K 線 ↓</button></div>
+ <table class="gmt"><thead><tr>${M_COLS.map(([k,t])=>`<th data-ms="${k}" class="${GS.ms===k?'on':''}">${t}${GS.ms===k?(GS.md>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${sh.map(r=>`<tr data-c="${esc(r.c)}" class="${hit&&(r.c===hit||r.n.includes(hit))?'hit':''}" title="${S[r.c]?'看個股研究':'還沒追蹤，點了可以加入追蹤'}"><td>${esc(r.n)}<small>${esc(r.c)}</small></td><td>${fmt(r.px,pxd(r.px))}</td><td>${gArrow(r.pct)}</td><td>${gArrow(r.rel)}</td><td>${r.R?gHex(r.sc,r.R.label):'<span class="gna">—</span>'}</td></tr>`).join('')}</tbody></table>
+ ${L.length>30?`<button class="gmore" type="button" data-gmore>${GS.more?'收合':'顯示全部 '+L.length+' 檔'}</button>`:''}</div>`}
+function renderGList(){const L=gFiltered(),cnt=t=>GR.groups.filter(g=>t==='全部'||g.tab===t).length;
+ $('gTabs').innerHTML=GTABS.map(t=>`<button class="${GS.tab===t?'on':''}" data-gt="${t}">${t}<small>${cnt(t)}</small></button>`).join('');
+ $('gHead').innerHTML=G_COLS.map(([k,t])=>`<button data-gs="${k}" class="${GS.sort===k?'on':''}" aria-label="依${t.replace('<br>','')}排序">${t}${GS.sort===k?`<span>${GS.dir>0?'↑':'↓'}</span>`:''}</button>`).join('');
+ if(!L.length){$('gList').innerHTML=`<p class="gempty">找不到「${esc(GS.q)}」相關的族群或股票。</p>`;return}
+ if(GS.hit&&!L.some(g=>g.id===GS.sel)){GS.sel=L[0].id;GS.open=true;GS.more=false;renderGDet()}
+ $('gList').innerHTML=L.map(g=>`<div class="grw${g.id===GS.sel?' sel':''}" data-g="${esc(g.id)}" tabindex="0" role="button" aria-expanded="${g.id===GS.sel&&GS.open}"><div class="gnm"><b>${esc(g.name)}</b><small>${g.tab}・${g.n} 檔</small></div><span>${gHex(g.x.sc,g.x.ns?`${g.x.ns} 檔有追蹤`:'')}</span><span>${gArrow(g.pct)}</span><span>${gZ(g.pez)}</span><span>${gArrow(g.rel)}</span></div>${g.id===GS.sel&&GS.open?gMembers(g):''}`).join('')}
+function rankOf(k,asc){const v=GR.groups.map(g=>gVal(g,k)).filter(x=>x!=null);return g=>{const x=gVal(g,k);if(x==null)return null;return{r:1+v.filter(y=>asc?y<x:y>x).length,N:v.length}}}
+async function renderGDet(){const g=GR.groups.find(x=>x.id===GS.sel);if(!g)return;const X=g.x,T=GR.taiex;
+ $('gTop').innerHTML=`<div class="gtt"><h2>${esc(g.name)}</h2><span class="gbig ${cls(g.pct)}">${g.pct>0?'▲':g.pct<0?'▼':''}${fmt(Math.abs(g.pct),2)}%</span><small>族群指數 ${fmt(g.idx,2)}　<span class="${cls(g.chg)}">${g.chg>0?'+':''}${fmt(g.chg,2)}</span>・${(GR.date||'').replaceAll('-','/')} 收盤</small></div>
+ <div class="gstats"><div>月漲幅<small>（近 20 日）</small><b>${gArrow(g.m20)}</b></div><div>相對大盤<b>${gArrow(g.rel)}<small>大盤 ${T?gArrow(T.pct):'—'}</small></b></div>
+ <div>平均總分<b>${gHex(X.sc)}${X.sc!=null?`${fmt(X.sc,1)}<small>/${X.ns} 檔</small>`:'<small>成分股都沒追蹤</small>'}</b></div><div>本益比位階<b>${gZ(g.pez)}${g.pe?`<small>${fmt(g.pe,1)} 倍</small>`:''}</b></div>
+ <div>今年獲利提升<b>${X.ee!=null?`<span class="${cls(X.ee)}">${fmt(X.ee,1)}%</span><small>/${X.ne} 檔</small>`:'<span class="gna">—</span>'}</b></div><div>成交金額<b>${fmt(g.val,1)}<small>億</small></b></div><div>成分檔數<b>${g.n}</b></div></div>`;
+ const ms=g.members,best=ms[0],worst=ms.at(-1);
+ $('gSum').innerHTML=`<h3>成分股彙總</h3><div class="gcg"><div>漲跌家數<b><span class="up">漲 ${g.up}</span>・<span class="dn">跌 ${g.dn}</span>・平 ${g.fl}</b></div>
+ <div>相對族群最強<b>${best?`${esc(best[1])} ${gArrow(best[3]-g.pct)}`:'—'}</b></div><div>相對族群最弱<b>${worst?`${esc(worst[1])} ${gArrow(worst[3]-g.pct)}`:'—'}</b></div></div>`;
+ const C=g.chip,M=g.mg,sv=v=>v==null?'—':`<span class="${cls(v)}">${v>0?'+':''}${fmt(v)}</span>`;
+ $('gChip').innerHTML=`<h3>族群籌碼 <small class="q">${(GR.date||'').replaceAll('-','/')}・三大法人買賣超（百萬元）／資券（張）</small></h3>`+(C||M?`<div class="gcg">
+ <div>外資買賣超<b>${C?sv(C.f):'—'}</b></div><div>投信買賣超<b>${C?sv(C.t):'—'}</b></div><div>自營商買賣超<b>${C?sv(C.de):'—'}</b></div>
+ <div>三大法人合計<b>${C?sv(C.tot):'—'}</b></div><div>融資餘額<b>${M?fmt(M.mr):'—'}</b></div><div>融資增減<b>${M?sv(M.mr-M.mr0):'—'}</b></div>
+ <div>融券餘額<b>${M?fmt(M.sh):'—'}</b></div><div>融券增減<b>${M?sv(M.sh-M.sh0):'—'}</b></div><div>券資比<b>${M&&M.mr?fmt(M.sh/M.mr*100,2)+'%':'—'}</b></div></div>
+ <p class="note" style="margin:12px 0 0">法人買賣超是把每檔的買賣超張數乘上當天收盤價換成金額再加總${C?`（${C.n} 檔有資料）`:''}。${M?'':'資券資料晚上 9 點半後更新。'}${C?'':'法人資料下午 5 點半後更新。'}</p>`:`<p class="note">法人與資券資料下次盤後更新後出現（法人約 17:40、資券約 21:30）。</p>`);
+ const rk=[['本益比位階','pez',true,v=>gZ(v)],['漲跌幅','pct',false,v=>gArrow(v)],['相對大盤','rel',false,v=>gArrow(v)],['月漲幅','m20',false,v=>gArrow(v)],['成交金額','val',false,v=>fmt(v,1)+' 億'],['平均總分','sc',false,v=>fmt(v,1)]];
+ $('gRank').innerHTML=`<h3>族群排名 <small class="q">各指標在所有族群中的名次（本益比位階越便宜名次越前面）</small></h3>`+rk.map(([t,k,asc,f])=>{const r=rankOf(k,asc)(g),v=gVal(g,k);
+  return`<div class="grk"><span>${t}</span><i><em style="width:${r?((r.N-r.r+1)/r.N*100).toFixed(1):0}%"></em></i><span>${r?`第 <b>${r.r}</b> / ${r.N}`:'—'}</span><span>${v==null?'<span class="gna">—</span>':f(v)}</span></div>`}).join('');
+ drawGK(g)}
+async function drawGK(g){const svg=$('gK'),D=await getGK(g.id);if(GS.sel!==g.id)return;
+ if(!D||!D.d||D.d.length<2){svg.innerHTML='';$('gKInfo').textContent='族群 K 線資料下次更新後出現。';$('gKR').innerHTML='';return}
+ const B=D.d.map((d,i)=>({d,d2:d,o:D.o[i],h:Math.max(D.h[i],D.o[i],D.c[i]),l:Math.min(D.l[i],D.o[i],D.c[i]),c:D.c[i],v:D.v[i]}));
+ if(GS.kid!==g.id){const wide=innerWidth>=900;GS.K={n:Math.min(B.length,wide?250:90),end:0};GS.kid=g.id}
+ const md=d=>d.slice(5).replace('-','/'),ym=d=>d.slice(0,7).replace('-','/');
+ const R=[['3月',66],['6月',125],['1年',250],['全部',1e4]];
+ const sync=()=>{const st=GS.K;$('gKR').innerHTML=R.map(([t,v])=>`<button data-v="${v}" class="${Math.min(v,B.length)===st.n&&!st.end?'on':''}">${t}</button>`).join('')+`<button data-z="1.5" aria-label="拉遠">－</button><button data-z="0.67" aria-label="拉近">＋</button>`+(st.end>0?`<button data-z="0">最新 ›</button>`:'')};
+ const o={st:GS.K,mas:[5,10,20,60],panes:['vol'],vUnit:'億元',dlab:(d,n)=>n>200?ym(d):md(d),dname:x=>x.d,
+  info:(a,b,n,len)=>{$('gKInfo').textContent=`${a.replaceAll('-','/')} – ${b.replaceAll('-','/')}，${n} 根${n<len?'（可拖曳看更早）':''}・資料共 ${len} 個交易日`},sync};
+ $('gKSub').textContent='族群指數（市值加權）・日 K・MA5/10/20/60';
+ kChart(svg,B,o);sync();
+ $('gKR').onclick=e=>{const t=e.target.closest('button');if(!t)return;const st=GS.K;
+  if(t.dataset.v){st.n=+t.dataset.v;st.end=0}else if(t.dataset.z==='0')st.end=0;else{const z=+t.dataset.z,c=st.end+st.n/2;st.n=Math.max(10,st.n*z);st.end=c-st.n/2}kChart(svg,B,o);sync()};
+ $('gKNote').innerHTML=`族群指數＝成分股以市值加權的每日漲跌連乘而成（${esc(B[0].d.replaceAll('-','/'))} 收盤＝1000），下方是族群成交金額（億元）。紅 K 收高、綠 K 收低；可左右拖曳、按「－／＋」或 Ctrl（Mac 按 ⌘）＋滾輪縮放。`}
+async function renderGroups(){
+ await loadGroups();
+ if(!GR||!GR.groups||!GR.groups.length){$('gList').innerHTML='<p class="gempty">族群資料第一次產生中，大約 10～20 分鐘後重新整理就會出現。</p>';$('gDet').hidden=true;$('gTabs').innerHTML='';$('gHead').innerHTML='';return}
+ $('gDet').hidden=false;
+ GR.groups.forEach(g=>g.x=g.x||gExtra(g));
+ if(!GS.sel||!GR.groups.some(g=>g.id===GS.sel))GS.sel=GR.groups[0].id;
+ renderGList();renderGDet();
+ $('gFoot').innerHTML=`${(GR.date||'').replaceAll('-','/')} 收盤・上市${GR.otc?'＋上櫃':''}共 ${GR.groups.length} 個產業族群・總分只算有追蹤的股票（${INDEX.stocks.length} 檔）`;
+ if(!grScore)grScores().then(()=>{GR.groups.forEach(g=>g.x=gExtra(g));if($('gList').closest('section').classList.contains('on')){renderGList();renderGDet()}})}
+$('gTabs').onclick=e=>{const b=e.target.closest('[data-gt]');if(!b)return;GS.tab=b.dataset.gt;renderGList()};
+$('gHead').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;const k=b.dataset.gs;if(GS.sort===k)GS.dir*=-1;else{GS.sort=k;GS.dir=k==='name'||k==='pez'?1:-1}renderGList()};
+let gqT;$('gQ').oninput=e=>{clearTimeout(gqT);gqT=setTimeout(()=>{GS.q=e.target.value;if(GR)renderGList()},200)};
+$('gList').onclick=e=>{
+ if(e.target.closest('.gtodet')){$('gDet').scrollIntoView({behavior:'smooth',block:'start'});return}
+ if(e.target.closest('[data-gmore]')){GS.more=!GS.more;renderGList();return}
+ const th=e.target.closest('[data-ms]');if(th){const k=th.dataset.ms;if(GS.ms===k)GS.md*=-1;else{GS.ms=k;GS.md=k==='name'?1:-1}renderGList();return}
+ const tr=e.target.closest('tr[data-c]');if(tr){location.hash='stock';showStock(tr.dataset.c);scrollTo(0,0);return}
+ const r=e.target.closest('.grw');if(!r)return;const id=r.dataset.g;
+ if(GS.sel===id)GS.open=!GS.open;else{GS.sel=id;GS.open=true;GS.more=false;renderGDet()}renderGList();
+ if(innerWidth<=1050)$('gList').querySelector('.grw.sel')?.scrollIntoView({block:'nearest'})};
+$('gList').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.grw')){e.preventDefault();e.target.click()}};
+let gkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===gkW||!w)return;gkW=w;if(GR&&GS.sel&&$('gK').closest('section').classList.contains('on')){const g=GR.groups.find(x=>x.id===GS.sel);if(g)drawGK(g)}}).observe($('gKP'));
+
 /* ---------- 分頁 ---------- */
-function route(){const v=['home','stock','signal','portfolio','watchlist','market'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+function route(){const v=['home','stock','signal','portfolio','watchlist','market','groups'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket();if(v==='home')renderHome()}
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket();if(v==='home')renderHome();if(v==='groups')renderGroups()}
 addEventListener('hashchange',route);route();
 /* 上方分頁名稱可自己改 */
 const NAV_DEF=Object.fromEntries([...document.querySelectorAll('header nav a')].map(a=>[a.dataset.n,a.textContent]));

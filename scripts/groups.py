@@ -158,7 +158,9 @@ def basics():
                             ind = NAME2ID[v]
                             break
                 ind = ind.zfill(2) if ind.isdigit() else ind
-                out[c] = {"name": str(x.get(kn) or c).strip(), "ind": ind, "sh": num(x.get(ks)) if ks else None, "mk": mk}
+                out[c] = {"name": str(x.get(kn) or c).strip().replace("股份有限公司", ""), "ind": ind, "sh": num(x.get(ks)) if ks else None, "mk": mk}
+            if mk == "otc":
+                log("上櫃基本資料欄位：", ",".join(list(r0)[:12]))
             log(f"基本資料 {mk}：{sum(1 for v in out.values() if v['mk'] == mk)} 家")
         except Exception as e:
             log(f"基本資料 {mk} 失敗：{e}")
@@ -209,6 +211,7 @@ OTC_URLS = [
     "https://www.tpex.org.tw/web/stock/aftertrading/daily_close_quotes/stk_quote_result.php?l=zh-tw&d={roc}&se=EW&o=json",
 ]
 otc_ok: list[str] = []
+OTC_NAMES: dict[str, str] = {}
 
 
 def otc_parse(js):
@@ -217,9 +220,11 @@ def otc_parse(js):
             continue
         if fields:
             ic, icl, ich = col(fields, "代號"), col(fields, "收盤"), col(fields, "漲跌", avoid=("%", "幅"))
+            inm = col(fields, "名稱")
             io, ih, il, iv = col(fields, "開盤"), col(fields, "最高"), col(fields, "最低"), col(fields, "成交金額")
         else:  # 舊格式沒有欄位名稱：代號,名稱,收盤,漲跌,開盤,最高,最低,均價,成交股數,成交金額,...
             ic, icl, ich, io, ih, il, iv = 0, 2, 3, 4, 5, 6, 9
+            inm = 1
         if None in (ic, icl, ich):
             continue
         out = {}
@@ -235,6 +240,8 @@ def otc_parse(js):
                 continue
             o, h, l = (num(r[i]) if i is not None else None for i in (io, ih, il))
             out[c] = [o or cl, h or cl, l or cl, cl, round(pc, 4), round((num(r[iv]) or 0) / 1e6, 2) if iv is not None else 0, None]
+            if inm is not None:
+                OTC_NAMES[c] = str(r[inm]).strip()
         if len(out) > 50:
             return out
     return None
@@ -271,9 +278,10 @@ def inst_latest(d: date, close: dict):
         js = fetch(f"https://www.twse.com.tw/rwd/zh/fund/T86?date={d:%Y%m%d}&selectType=ALLBUT0999&response=json")
         for fields, data in tables(js):
             ic = col(fields, "證券代號")
-            jf = col(fields, "外陸資買賣超", avoid=("自營",)) or col(fields, "外資", "買賣超", avoid=("自營",))
+            jf = col(fields, "外陸資買賣超") or col(fields, "外資", "買賣超", avoid=("外資自營商",))
             jt, jd, ja = col(fields, "投信買賣超"), col(fields, "自營商買賣超股數", avoid=("自行", "避險")), col(fields, "三大法人買賣超")
             if None in (ic, jf, jt, ja):
+                log("上市法人欄位：", ",".join(map(str, fields))[:300])
                 continue
             for r in data:
                 c = str(r[ic]).strip()
@@ -295,13 +303,14 @@ def inst_latest(d: date, close: dict):
             for fields, data in tables(js):
                 if fields:
                     ic = col(fields, "代號")
-                    jf = col(fields, "外資及陸資", "買賣超", avoid=("自營",)) or col(fields, "外資", "買賣超", avoid=("自營",))
+                    jf = col(fields, "外資及陸資", "買賣超", avoid=("外資自營商",)) or col(fields, "外資", "買賣超", avoid=("外資自營商",))
                     jt = col(fields, "投信", "買賣超")
                     jd = col(fields, "自營商", "買賣超", avoid=("自行", "避險", "外資"))
                     ja = col(fields, "三大法人")
                 else:
                     ic, jf, jt, jd, ja = 0, 4, 13, 22, 23
                 if None in (ic, jf, jt, ja) or not data or len(data[0]) <= max(jf, jt, ja):
+                    log("上櫃法人欄位：", ",".join(map(str, fields))[:300], "列長", len(data[0]) if data else 0)
                     continue
                 for r in data:
                     c = str(r[ic]).strip()
@@ -312,6 +321,8 @@ def inst_latest(d: date, close: dict):
                             v[2] = v[3] - v[0] - v[1]
                         out[c] = [round(x * px / 1e6, 2) for x in v]
                 break
+            if not tables(js):
+                log("上櫃法人回應：", json.dumps(js, ensure_ascii=False)[:200])
             if len(out) > n0 + 50:
                 log(f"上櫃法人：{len(out) - n0} 檔（{u.split('?')[0]}）")
                 break
@@ -426,7 +437,10 @@ def backfill():
                 rec["tw"] = tw
             if rec.get("otc") is None:
                 try:
+                    OTC_NAMES.clear()
                     rec["otc"] = otc_day(d) or {}
+                    if OTC_NAMES:
+                        rec["nm"] = {c: OTC_NAMES[c] for c in rec["otc"] if c in OTC_NAMES}
                 except Exception as e:
                     rec["otcErr"] = rec.get("otcErr", 0) + 1
                     if rec["otcErr"] >= 3:
@@ -510,6 +524,22 @@ def main() -> int:
     if not lastrec:
         return 1
     ld, lq, lrec = lastrec
+    if not lrec.get("nm") and lrec.get("otc"):  # 舊的快取沒有上櫃簡稱：重抓最新一天
+        try:
+            OTC_NAMES.clear()
+            otc_day(date.fromisoformat(ld))
+            if OTC_NAMES:
+                lrec["nm"] = dict(OTC_NAMES)
+                (RAW / f"{ld}.json").write_text(json.dumps(lrec, separators=(",", ":")), encoding="utf-8")
+        except Exception as e:
+            log("上櫃簡稱抓取失敗：", e)
+    for ds in reversed(days):  # 上櫃用行情裡的簡稱
+        nm = load_json(RAW / f"{ds}.json", {}).get("nm")
+        if nm:
+            for c, n in nm.items():
+                if c in B and B[c]["mk"] == "otc" and n:
+                    B[c]["name"] = n
+            break
     log(f"最新交易日 {ld}，共 {len(days)} 天，上櫃 {len(lrec.get('otc') or {})} 檔")
 
     close = {c: x[3] for c, x in lq.items()}
