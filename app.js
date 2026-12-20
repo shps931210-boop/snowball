@@ -356,7 +356,7 @@ $('go').onclick=()=>showStock($('q').value);
 $('q').onkeydown=e=>{if(e.key==='Enter')showStock($('q').value)};
 
 /* ---------- 買賣訊號 ---------- */
-const VERD=[[70,'建議買進','#c4001f','估值、成長與技術面多數偏多，條件對買方有利。'],[45,'中立','#5d667a','多空因素互相抵銷，可以觀望或續抱，等更明確的訊號。'],[30,'建議賣出','#0a7a42','偏空因素居多，持有者可考慮減碼或設好停損。'],[-1,'不值得投資','#0b3d26','估值偏貴且基本面、籌碼同時轉弱，風險大於報酬。']];
+const VERD=[[70,'建議買進','#c4001f','估值、成長與技術面多數偏多，條件對買方有利。'],[50,'中立','#5d667a','多空因素互相抵銷，可以觀望或續抱，等更明確的訊號。'],[30,'建議賣出','#0a7a42','偏空因素居多，持有者可考慮減碼或設好停損。'],[-1,'不值得投資','#0b3d26','估值偏貴且基本面、籌碼同時轉弱，風險大於報酬。']];
 // 總分圓球顏色：70 分以上紅、50–69 黃、50 以下綠
 const ballC=s=>{s=Math.round(s);return s>=70?'#e0303f':s>=50?'#e6a817':'#1f9a5c'};
 let sigCode=null;
@@ -397,8 +397,8 @@ async function showSignal(code){
  else more='<div class="panel note">財報或月營收資料還不完整，暫時無法計算年度推估。</div>';
  out.innerHTML=`<div class="verdict"><div class="v" style="background:${color}"><span>${esc(s.name)} ${esc(s.code)}・現價 ${fmt(last,pxd(last))}</span><h2>${label}</h2><p>${desc}</p><button class="vpick${inG(code).length?' in':''}" data-wpick="${esc(code)}">${pickLabel(code)}</button></div>
  <div class="s"><div class="glab"><span>綜合評分</span><span>${esc(s.price.d[n-1])}</span></div><div class="num" style="font-size:44px;font-weight:700;line-height:1.1">${score}<span style="font-size:18px;color:var(--mut)"> / 100</span></div>
- <div class="gauge"><i style="left:${clamp(score,0,100)}%"></i></div><div class="gzone"><span>不值得投資</span><span style="left:37.5%">賣出</span><span style="left:57.5%">中立</span><span style="left:85%">買進</span></div></div></div>
- <div class="panel"><h3>評分拆解</h3>${facts}<p class="note">每項 −2 到 +2，加權後換算成 0–100 分：70 以上建議買進、45–69 中立、30–44 建議賣出、30 以下不值得投資。</p></div>${more}`;
+ <div class="gauge"><i style="left:${clamp(score,0,100)}%"></i></div><div class="gzone"><span>不值得投資</span><span style="left:40%">賣出</span><span style="left:60%">中立</span><span style="left:85%">買進</span></div></div></div>
+ <div class="panel"><h3>評分拆解</h3>${facts}<p class="note">每項 −2 到 +2，加權後換算成 0–100 分：70 以上建議買進、50–69 中立、30–49 建議賣出、30 以下不值得投資。</p></div>${more}`;
  const bs=$('btSave');if(bs)bs.onclick=()=>{const v=parseFloat($('bt').value);prefs.targets=prefs.targets||{};if(v>0)prefs.targets[code]=v;else delete prefs.targets[code];savePrefs();showSignal(code)};
 }
 $('sgo').onclick=()=>showSignal($('sq').value);
