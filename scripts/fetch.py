@@ -172,7 +172,40 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
             if not q:
                 raise RuntimeError("沒有 EPS 資料")
             s["eps"] = [[k, r2(q[k])] for k in sorted(q)]  # [季末年月, EPS]
+            # 單季損益（元）：營收、毛利、營業利益、歸屬母公司淨利，給「財務資訊」算毛利率等
+            want = {"Revenue": "rev", "GrossProfit": "gp", "OperatingIncome": "oi",
+                    "EquityAttributableToOwnersOfParent": "ni", "IncomeAfterTaxes": "ni2",
+                    "TotalConsolidatedProfitForThePeriod": "ni3"}
+            fin = defaultdict(dict)
+            for r in rows:
+                k = want.get(r.get("type"))
+                if k and r.get("value") is not None:
+                    fin[r["date"][:7]][k] = r["value"]
+            out = []
+            for d in sorted(fin)[-8:]:
+                f = fin[d]
+                ni = f.get("ni", f.get("ni2", f.get("ni3")))
+                out.append({"d": d, "rev": f.get("rev"), "gp": f.get("gp"), "oi": f.get("oi"), "ni": ni})
+            s["fin"] = out
         step("EPS", eps)
+
+        # 資產負債表（最新一季）：每股淨值、ROE、ROA 用。季報約每季公布一次，太舊才重抓
+        def bs():
+            last = (s.get("bs") or {}).get("d")
+            if last and (TODAY - date.fromisoformat(last)).days < 135:
+                return
+            rows = get("TaiwanStockBalanceSheet", code, years_ago(0.75))
+            by = defaultdict(dict)
+            for r in rows:
+                if r.get("type") in ("EquityAttributableToOwnersOfParent", "Equity", "TotalAssets", "OrdinaryShare", "CapitalStock"):
+                    by[r["date"]][r["type"]] = r["value"]
+            if not by:
+                raise RuntimeError("沒有資產負債表資料")
+            d = max(by)
+            b = by[d]
+            s["bs"] = {"d": d, "eq": b.get("EquityAttributableToOwnersOfParent") or b.get("Equity"),
+                       "assets": b.get("TotalAssets"), "cap": b.get("OrdinaryShare") or b.get("CapitalStock")}
+        step("資產負債表", bs)
     else:
         def div():
             # 以「除息交易日」判斷是否在近一年內，同一個除息日只算一次（FinMind 同一次配息可能有多筆公告）
@@ -285,6 +318,19 @@ def main() -> int:
     except Exception as e:
         print("股票清單抓取失敗：", e)
 
+    basic = {}
+    try:  # 證交所開放資料：上市公司基本資料（上市日期、實收資本額、股數、董事長）
+        req = urllib.request.Request("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", headers={"User-Agent": "snowball/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            for x in json.load(r):
+                c = (x.get("公司代號") or "").strip()
+                basic[c] = {"listed": (x.get("上市日期") or "").strip(), "founded": (x.get("成立日期") or "").strip(),
+                            "capital": float(x.get("實收資本額") or 0) or None,
+                            "shares": float(x.get("已發行普通股數或TDR原股發行股數") or 0) or None,
+                            "chair": (x.get("董事長") or "").strip(), "full": (x.get("公司名稱") or "").strip()}
+    except Exception as e:
+        print("證交所基本資料抓取失敗：", e)
+
     latest, tdcc = {}, None
     try:
         latest = tdcc_latest()
@@ -300,6 +346,8 @@ def main() -> int:
         path = OUT / "s" / f"{code}.json"
         old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         s = fetch_stock(code, info.get(code, {}), old)
+        if code in basic:
+            s["basic"] = basic[code]
         try:
             update_hold(s, code, latest, tdcc)
         except Exception as e:

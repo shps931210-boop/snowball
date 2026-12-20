@@ -149,6 +149,12 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 .nowbox b{font-size:24px;line-height:1.1}
 .nowbox .ns{font-size:13px;color:var(--mut)}
 @media(max-width:600px){.nowbox{width:100%}}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
+.panel h3 small.q{font-size:13px;color:var(--mut);font-weight:500;margin-inline-start:6px}
+.kv>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv>div>span{color:var(--mut);flex:none}.kv>div>b{text-align:end;font-variant-numeric:tabular-nums}
+.kv small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+#secBasic{scroll-margin-top:calc(var(--hh,60px) + 60px)}
 /* 易讀性調整 */
 :root{--mut:light-dark(#4a5264,#a9b2c6)}
 .note{font-size:14px;line-height:1.6}
@@ -266,7 +272,7 @@ svg text{font-size:12px}
 <div class="hero"><h2 id="sName"></h2><div class="px"><div class="big num" id="sPx"></div><div class="num" id="sChg"></div></div></div>
 <p class="note" id="sDate"></p>
 <div class="stats" id="fund"></div>
-<nav class="jump" aria-label="跳到區塊"><a href="#secTrend">走勢概況</a><a href="#kPanel">K 線</a><a href="#secRev">營收</a><a href="#secInst">法人籌碼</a></nav>
+<nav class="jump" aria-label="跳到區塊"><a href="#secTrend">走勢概況</a><a href="#kPanel">K 線</a><a href="#secRev">營收</a><a href="#secInst">法人籌碼</a><a href="#secBasic">基本資料</a></nav>
 <div class="glance" id="secTrend">
 <div class="panel"><div class="trendrow"><h3 class="trendh">股價走勢 <span id="trendTag" class="trendtag"></span></h3><div id="nowBox" class="nowbox" hidden></div></div>
 <div class="tools" id="rng"><button data-d="22">1月</button><button data-d="66">3月</button><button data-d="130" class="on">6月</button><button data-d="250">1年</button>
@@ -292,6 +298,14 @@ svg text{font-size:12px}
 <div class="panel" id="fcPanel"><h3>月營收推估（今年與後兩年，億元）</h3><div class="fclg" id="fcLg"></div><div id="fcLine" class="fcline"></div><div class="rev3" id="fc"></div><div class="fcsum" id="fcSum"></div><p class="note fcexp" id="fcNote"></p></div>
 </div>
 <div class="panel" id="secInst"><h3>三大法人買賣超（近 10 日，張）</h3><div class="scroll"><table class="stack" id="inst"></table></div></div>
+<div id="secBasic" hidden>
+<div class="grid3">
+<div class="panel"><h3>基本資料 <small class="q" id="bq1"></small></h3><div class="kv" id="bBasic"></div></div>
+<div class="panel"><h3>基本概況 <small class="q" id="bq2"></small></h3><div class="kv" id="bOver"></div></div>
+<div class="panel"><h3>財務資訊 <small class="q" id="bq3"></small></h3><div class="kv" id="bFin"></div></div>
+</div>
+<p class="note" id="bNote"></p>
+</div>
 <details class="panel" id="trackSetup">
 <summary><b>自己新增追蹤股票</b><span class="note">　輸入代號，網站會自動幫你抓資料</span></summary>
 <div class="tgt"><input id="newCode" placeholder="例如 2603" aria-label="要追蹤的股票代號" style="width:10em"><button class="pri" id="newGo">加入追蹤</button></div>

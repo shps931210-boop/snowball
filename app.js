@@ -66,7 +66,7 @@ async function showStock(code){
  code=findCode(code);if(!code)return;
  const s=await getStock(code);
  showAdd(s?null:code);
- if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');$('fcPanel').hidden=true;cur=null;draw();drawK();return}
+ if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');$('fcPanel').hidden=true;$('secBasic').hidden=true;cur=null;draw();drawK();return}
  cur=s;$('q').value=code;
  const c=s.price.c,n=c.length,last=c[n-1],prev=c[n-2],ch=last-prev;
  $('sName').innerHTML=esc(s.name)+'<small>'+esc(s.code)+'・'+esc(s.etf?'ETF':s.ind)+'</small>';
@@ -80,6 +80,7 @@ async function showStock(code){
  if(s.rev&&s.rev.length>=13){$('rev').innerHTML=revCombo(s.rev);
  }else $('rev').innerHTML='<p class="note">'+(s.etf?'ETF 沒有月營收資料。':'沒有月營收資料。')+'</p>';
  renderForecast(s);
+ renderBasic(s);
  const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(s.price);
  const t=[['收盤 vs MA20',(last>m20?'站上':'跌破')+'（'+fmt(m20,1)+'）',last>m20],['收盤 vs MA60',(last>m60?'站上':'跌破')+'（'+fmt(m60,1)+'）',last>m60],['均線排列',m20>m60?'多頭（MA20 > MA60）':'空頭（MA20 < MA60）',m20>m60],['RSI(14)',fmt(r,1)+(r>70?' 過熱':r<30?' 超賣':' 中性'),r<70],['KD(9)','K '+fmt(k,1)+' / D '+fmt(d,1),k>d],['近 20 日漲跌',pct(last/c[n-21]-1),last>c[n-21]]];
  $('tech').innerHTML=t.map(([a,b,g])=>`<div><span>${a}</span><b class="${g?'up':'dn'}">${b}</b></div>`).join('');
@@ -109,6 +110,22 @@ function revCombo(rev){
  return`<div class="revlg"><span><i class="ln" style="background:#f0a400"></i>單月年增率</span><span><i class="ln" style="background:#8b5cf6"></i>累計年增率</span><span><i style="background:var(--blue2)"></i>月營收</span></div>
  <svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="近 12 個月營收與年增率">${g}${bars}${zl}${line('yoy','#f0a400')}${line('cum','#8b5cf6')}</svg>
  <div class="revnow">${esc(last.k)}：營收 <b>${fmt(last.v,1)}</b> 億・單月年增 <b class="${cls(last.yoy)}">${pct(last.yoy)}</b>・累計年增 <b class="${cls(last.cum)}">${pct(last.cum)}</b></div>`;
+}
+/* 基本資料／基本概況／財務資訊（證交所開放資料＋FinMind 財報） */
+function renderBasic(s){
+ const box=$('secBasic');if(!s||s.etf){box.hidden=true;return}box.hidden=false;
+ const b=s.basic||{},bs=s.bs||{},fin=s.fin||[],f=fin.at(-1)||{},eps=s.eps||[],last=s.price.c.at(-1),p=s.per||{};
+ const qn=d=>d?`${d.slice(0,4)}Q${Math.ceil(+d.slice(5,7)/3)}`:'';
+ const q=qn(f.d||eps.at(-1)?.[0]),qb=qn(bs.d?.slice(0,7));
+ const shares=b.shares||(bs.cap?bs.cap/10:null),eps1=eps.at(-1)?.[1],eps4=eps.length>=4?eps.slice(-4).reduce((a,x)=>a+x[1],0):null;
+ const bvps=bs.eq&&shares?bs.eq/shares:null,ni4=fin.length>=4&&fin.slice(-4).every(x=>x.ni!=null)?fin.slice(-4).reduce((a,x)=>a+x.ni,0):null;
+ const r=(x,y)=>x!=null&&y?x/y:null,P=x=>x==null||!isFinite(x)?'—':(x*100).toFixed(2)+'%',yrs=b.listed?Math.floor((Date.now()-new Date(b.listed.slice(0,4)+'-'+b.listed.slice(4,6)+'-'+b.listed.slice(6,8)))/31557600000):null;
+ const row=(k,v,sub)=>`<div><span>${k}</span><b>${v}${sub?`<small>${sub}</small>`:''}</b></div>`;
+ $('bq1').textContent=b.listed?'證交所':'';$('bq2').textContent=q?`（${q}）`:'';$('bq3').textContent=q?`（${q}，單季）`:'';
+ $('bBasic').innerHTML=row('產業',esc(s.ind||'—'))+row('股本',b.capital?fmt(b.capital/1e8,1)+' 億':bs.cap?fmt(bs.cap/1e8,1)+' 億':'—')+row('市值',shares?fmt(last*shares/1e8,1)+' 億':'—','以最新收盤價計算')+row('掛牌年數',yrs!=null?yrs+' 年':'—',b.listed?`${b.listed.slice(0,4)}/${b.listed.slice(4,6)}/${b.listed.slice(6,8)} 上市`:'')+row('董事長',esc(b.chair||'—'))+row('成立日期',b.founded?`${b.founded.slice(0,4)}/${b.founded.slice(4,6)}/${b.founded.slice(6,8)}`:'—');
+ $('bOver').innerHTML=row('每股淨值',bvps?fmt(bvps,2)+' 元':'—',qb?`${qb} 歸屬母公司權益 ÷ 股數`:'')+row('股價淨值比',bvps?fmt(last/bvps,2)+' 倍':'—','最新收盤價 ÷ 每股淨值')+row('EPS（單季）',eps1!=null?fmt(eps1,2)+' 元':'—',q)+row('EPS（近四季）',eps4!=null?fmt(eps4,2)+' 元':'—','最近四季加總')+row('本益比',eps4>0?fmt(last/eps4,2)+' 倍':'—','最新收盤價 ÷ 近四季 EPS')+row('現金殖利率',p.yield!=null?fmt(p.yield,2)+'%':'—','證交所：近一年現金股利 ÷ 股價');
+ $('bFin').innerHTML=row('ROE（單季）',P(r(f.ni,bs.eq)),'單季淨利 ÷ 母公司權益')+row('ROE（近四季）',P(r(ni4,bs.eq)),'近四季淨利 ÷ 母公司權益')+row('ROA（單季）',P(r(f.ni,bs.assets)),'單季淨利 ÷ 總資產')+row('毛利率',P(r(f.gp,f.rev)))+row('營益率',P(r(f.oi,f.rev)))+row('淨利率',P(r(f.ni,f.rev)));
+ $('bNote').textContent=(!s.fin||!s.bs?'部分財報欄位會在下一次自動更新後出現。':'')+'資料來源：證交所開放資料（上市日期、股本、股數、董事長）、FinMind 財報（損益表、資產負債表、EPS）與證交所本益比／殖利率。單季數字未年化；金融股沒有毛利、營業利益，顯示「—」。證交所開放資料沒有「經營項目」，所以這裡改列董事長與成立日期。';
 }
 /* 月營收推估：今年已公布的月份用實際值，其餘月份 = 去年同月 × (1 + 成長率)，保留季節性 */
 function revForecast(s){
