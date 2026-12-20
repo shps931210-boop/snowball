@@ -466,4 +466,5 @@ function route(){const v=['stock','signal','portfolio'].includes(location.hash.s
 addEventListener('hashchange',route);route();
 function renderAll(){renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
 (async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(prefs.watch[0]||'2330');await showSignal('2330')}renderPort()})();
+const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');setHH();addEventListener('resize',setHH);
 }
