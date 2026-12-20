@@ -282,8 +282,15 @@ svg text{font-size:12px}
 .mhead .mch{font-family:Inter;font-size:15px;font-weight:600}
 .mhead dl{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0}
 .mhead dl div{display:grid}.mhead dt{font-size:12px;color:var(--mut)}.mhead dd{margin:0;font-family:Inter,"Noto Sans TC";font-weight:600;font-variant-numeric:tabular-nums}
-.mgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
-@media(max-width:1000px){.mgrid{grid-template-columns:1fr}}
+.mgrid{display:grid;grid-template-columns:minmax(0,1fr) 12px var(--mside,380px);gap:6px;align-items:start}
+@media(max-width:1000px){.mgrid{grid-template-columns:1fr}.msplit{display:none}}
+.msplit{align-self:stretch;cursor:col-resize;border-radius:6px;position:relative;touch-action:none}
+.msplit::after{content:"";position:absolute;left:4px;top:50%;width:4px;height:60px;margin-top:-30px;border-radius:2px;background:var(--line);transition:background .15s}
+.msplit:hover::after,.msplit.drag::after{background:var(--b2);height:100%;top:0;margin-top:0}
+.mgrip{height:14px;margin:4px 0 0;cursor:row-resize;display:flex;justify-content:center;align-items:center;touch-action:none;color:var(--mut);font-size:11px;gap:6px;user-select:none}
+.mgrip::before{content:"";width:48px;height:4px;border-radius:2px;background:var(--line)}
+.mgrip:hover::before,.mgrip.drag::before{background:var(--b2)}
+.mlay{display:flex;justify-content:flex-end;gap:8px;margin:-6px 0 10px}.mlay button{min-height:30px;font-size:13px;padding:0 10px}
 .mtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-6px 0 14px}
 .mtabs button{min-height:42px;border:0;border-radius:0;background:transparent;color:var(--mut);padding:0 16px;font-size:16px;border-bottom:3px solid transparent;margin-bottom:-1px}
 .mtabs button.on{color:var(--blue2);border-bottom-color:var(--blue2)}
@@ -292,6 +299,7 @@ svg text{font-size:12px}
 .mrow .tools{margin:0}
 .pos{font-weight:700;font-size:14px;padding:6px 12px;border-radius:10px;border:1px solid currentColor;background:color-mix(in srgb,currentColor 8%,transparent)}
 .mchart{width:100%;height:380px;display:block;touch-action:pan-y}
+[data-v=market] .mchart{height:var(--mch,380px)!important}
 #mK{height:440px;touch-action:none}
 @media(max-width:600px){.mchart{height:300px}#mK{height:380px}.mhead .mpx{font-size:30px}}
 .mlg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin:6px 0}
@@ -301,7 +309,7 @@ svg text{font-size:12px}
 .gsvg{width:100%;max-width:320px;height:auto;display:block;margin:0 auto}
 .gver{font-size:20px;font-weight:700;margin:2px 0;letter-spacing:.1em}
 .mside .mtabs{margin-top:-6px}
-.mlist{max-height:640px;overflow:auto}
+.mlist{max-height:none;height:var(--mlh,640px);overflow:auto}
 .mlist table{font-size:14px}.mlist th,.mlist td{padding:8px 4px}
 .mlist td small{display:block;font-size:11px;color:var(--mut)}
 .mlist tr[data-c]{cursor:pointer}
@@ -456,8 +464,8 @@ header nav a:not(.on) .nvi{opacity:.85}
 .zs-seg{flex:1;color:#fff;text-align:center;padding:8px 2px;display:flex;flex-direction:column;gap:1px;text-shadow:0 1px 2px rgb(0 0 0/.3)}.zs-seg b{font-size:15px}.zs-seg small{font-size:12px;opacity:.9}
 .zs-tk{position:relative;height:20px;font-size:12px;font-weight:700;color:var(--mut);font-family:Inter,sans-serif}.zs-tk span{position:absolute;top:3px;transform:translateX(-50%)}
 .zs-cap{font-size:12px;color:var(--mut);margin:2px 0 0!important;text-align:center}
-.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}
-@media(max-width:600px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lbody .mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}
+@media(max-width:600px){.lbody .mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mcard{border:1px solid;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .mcard.g{border-color:var(--up);background:color-mix(in srgb,var(--up) 6%,transparent)}.mcard.g b{color:var(--up)}
 .mcard.b{border-color:var(--dn);background:color-mix(in srgb,var(--dn) 6%,transparent)}.mcard.b b{color:var(--dn)}
@@ -773,6 +781,7 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 </section>
 <section data-v="market">
 <div class="panel mhead" id="mHead"><span class="note">大盤資料讀取中…</span></div>
+<div class="mlay note"><span>可拖曳區塊之間的直條調整左右寬度，拖曳圖表、列表下方的橫條調整高度</span><button class="ghost" id="mLayReset">恢復預設版面</button></div>
 <div class="mgrid">
 <div class="panel">
 <div class="mtabs" id="mTabs" role="tablist"><button class="on" data-t="pe">本益比</button><button data-t="k">K線</button><button data-t="tr">走勢</button></div>
@@ -780,6 +789,7 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <div class="mrow"><div class="tools" id="mYr"><button data-y="3">3 年</button><button data-y="5" class="on">5 年</button></div><span class="pos" id="mPos"></span></div>
 <p class="note" style="margin:0 0 6px">大盤本益比＝前 30 大市值上市公司的合計市值 ÷ 合計近四季獲利（每月一點，以月底收盤計，本月為最新收盤）。免費資料拿不到法人預估 EPS，所以這裡用<b>過去四季 EPS</b> 算的本益比，不是預估本益比。</p>
 <svg id="mPE" class="mchart" role="img" aria-label="大盤本益比河流圖"></svg>
+<div class="mgrip" data-grip="mch" title="上下拖曳調整圖表高度"></div>
 <div class="mtip" id="mPETip"></div>
 <div class="mlg"><span><i style="background:var(--b1)"></i>便宜・過冷</span><span><i style="background:var(--b2)"></i>低估・低溫</span><span><i style="background:var(--b3)"></i>合理・正常</span><span><i style="background:var(--b4)"></i>偏貴・微熱</span><span><i style="background:var(--b5)"></i>昂貴・過熱</span><span><i class="ln"></i>本益比</span></div>
 <p class="note" id="mBandNote"></p>
@@ -790,21 +800,25 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <div data-mt="k" hidden>
 <div class="mrow"><div class="tools" id="mKP"><button data-p="D" class="on">日 K</button><button data-p="W">週 K</button><button data-p="M">月 K</button></div><div class="tools" id="mKR"></div></div>
 <svg id="mK" class="mchart" role="img" aria-label="加權指數 K 線圖"></svg>
+<div class="mgrip" data-grip="mch" title="上下拖曳調整圖表高度"></div>
 <p class="note" id="mKInfo"></p>
 <p class="note">紅 K 收盤高於開盤、綠 K 收盤低於開盤；下方為成交金額（億元）。可左右拖曳看更早，按「－／＋」或 Ctrl（Mac 按 ⌘）＋滾輪、雙指縮放。</p>
 </div>
 <div data-mt="tr" hidden>
 <div class="tools" id="mTR"><button data-n="22">1 月</button><button data-n="66">3 月</button><button data-n="130">6 月</button><button data-n="250" class="on">1 年</button><button data-n="750">3 年</button><button data-n="1250">5 年</button></div>
 <svg id="mTrend" class="mchart" role="img" aria-label="加權指數走勢圖"></svg>
+<div class="mgrip" data-grip="mch" title="上下拖曳調整圖表高度"></div>
 <div class="mtip" id="mTrTip"></div>
 <p class="note" id="mTrNote"></p>
 </div>
 </div>
+<div class="msplit" id="mSplit" title="左右拖曳調整寬度" role="separator" aria-label="調整左右寬度"></div>
 <div class="mside">
 <div class="panel gwrap" id="mGauge"></div>
 <div class="panel">
 <div class="mtabs" id="mSTabs"><button class="on" data-s="sect">類股漲跌</button><button data-s="top">成交金額排名</button></div>
 <div class="mlist" id="mList"></div>
+<div class="mgrip" data-grip="mlh" title="上下拖曳調整高度"></div>
 <p class="note" id="mListNote"></p>
 </div>
 </div>
