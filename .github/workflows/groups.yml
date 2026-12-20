@@ -10,6 +10,11 @@ on:
     - cron: "30 13 * * 1-5"  # 21:30 補融資融券
     - cron: "30 2 * * 6"     # 週六 10:30 補歷史
   workflow_dispatch:
+    inputs:
+      max_sec:
+        description: "這次最多花幾秒補歷史"
+        required: false
+        default: "1500"
   push:
     branches: [main]
     paths: ["scripts/groups.py", ".github/workflows/groups.yml"]
@@ -39,6 +44,7 @@ jobs:
       - name: 抓族群資料
         env:
           TZ: Asia/Taipei
+          GROUPS_MAX_SEC: ${{ github.event.inputs.max_sec || (github.event_name == 'push' && '120') || '1500' }}
         run: python scripts/groups.py
       - name: 保存行情
         if: always()
