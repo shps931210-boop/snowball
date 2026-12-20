@@ -116,10 +116,13 @@ function revForecast(s){
  const act={};for(const [k,v] of s.rev)act[k]=v;
  const rv=s.rev.map(x=>x[1]),r12=rv.slice(-12).reduce((a,b)=>a+b,0),p12=rv.slice(-24,-12).reduce((a,b)=>a+b,0);
  const g=p12>0?clamp(r12/p12-1,-.2,.35)*.7:.03,Y=+s.rev.at(-1)[0].slice(0,4),key=(y,m)=>y+'-'+String(m).padStart(2,'0');
- const val={},est={};
+ // 每月成長率：今年各月實際年增率與整體成長率 g 的差距，明年保留一半、後年保留四分之一（逐步回到 g）
+ const val={},est={},dev={};
+ for(let m=1;m<=12;m++){const a=act[key(Y,m)],b=act[key(Y-1,m)];dev[m]=a!=null&&b>0?clamp(a/b-1,-.5,1)-g:0}
+ const gm=(y,m)=>y<=Y?g:g+dev[m]*(y===Y+1?.5:.25);
  for(let y=Y-1;y<=Y+2;y++)for(let m=1;m<=12;m++){const k=key(y,m);
   if(act[k]!=null&&y>=Y-1){val[k]=act[k];est[k]=false}
-  else{const pv=val[key(y-1,m)];if(pv==null)continue;val[k]=pv*(1+g);est[k]=true}}
+  else{const pv=val[key(y-1,m)];if(pv==null)continue;val[k]=pv*(1+gm(y,m));est[k]=true}}
  const years=[Y,Y+1,Y+2];
  if(years.some(y=>[...Array(12)].some((_,i)=>val[key(y,i+1)]==null)))return null;
  const tot=y=>[...Array(12)].reduce((a,_,i)=>a+(val[key(y,i+1)]??0),0);
@@ -128,18 +131,22 @@ function revForecast(s){
 function renderForecast(s){
  const f=revForecast(s),P=$('fcPanel');if(!f){P.hidden=true;return}P.hidden=false;
  const {years:[y0,y1,y2],val,est,key,tot}=f;
- $('fcLg').innerHTML=`<span><i style="background:var(--blue2)"></i>${y0} 實際</span><span><i style="background:repeating-linear-gradient(135deg,var(--blue2) 0 3px,color-mix(in srgb,var(--blue2) 45%,transparent) 3px 6px)"></i>${y0} 推估</span><span><i class="y1" style="background:color-mix(in srgb,var(--blue2) 55%,transparent)"></i>${y1}E</span><span><i style="background:color-mix(in srgb,var(--blue2) 28%,transparent)"></i>${y2}E</span>`;
+ $('fcLg').innerHTML=`<span><i style="background:var(--blue2)"></i>${y0} 實際</span><span><i style="background:repeating-linear-gradient(135deg,var(--blue2) 0 3px,color-mix(in srgb,var(--blue2) 45%,transparent) 3px 6px)"></i>${y0} 推估</span><span><i style="background:#f0a400"></i>${y1}E</span><span><i style="background:#8b5cf6"></i>${y2}E</span>`;
  // 上方：各年度每月的年增率（當月 ÷ 前一年同月 − 1）
  {const yo=(y,m)=>{const a=val[key(y,m)],b=val[key(y-1,m)];return a!=null&&b>0?a/b-1:null};
-  const W=600,H=120,T=14,B=H-8,X=i=>W*(i+.5)/12,sty=['','5 4','2 4'];
+  const W=600,H=150,T=16,B=H-8,X=i=>W*(i+.5)/12,sty=['','5 4','2 4'];
   const ps=[y0,y1,y2].flatMap(y=>[...Array(12)].map((_,i)=>yo(y,i+1))).filter(x=>x!=null);let lo=Math.min(0,...ps),hi=Math.max(0,...ps);const pd=(hi-lo)*.15||.1;lo-=pd;hi+=pd;
   const Y=p=>B-(B-T)*(p-lo)/(hi-lo);
   let g=`<text x="${W}" y="10" font-size="12" fill="var(--mut)" text-anchor="end">月年增率（%）</text>`;
   for(let t=0;t<=2;t++){const p=lo+(hi-lo)*t/2,y=Y(p);g+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="2" y="${y-3}" font-size="11" fill="var(--mut)">${(p*100).toFixed(0)}%</text>`}
   g+=`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)" stroke-dasharray="3 3" opacity=".7"/>`;
-  [y0,y1,y2].forEach((y,j)=>{let d='';const pts=[];for(let m=1;m<=12;m++){const p=yo(y,m);if(p==null)continue;d+=(d?'L':'M')+X(m-1).toFixed(1)+','+Y(p).toFixed(1);pts.push(`<circle cx="${X(m-1)}" cy="${Y(p)}" r="${j?2.4:3}" fill="${j?'var(--blue2)':'var(--card)'}" stroke="var(--blue2)" stroke-width="2"><title>${y}${j?'E':''} 年 ${m} 月 年增率 ${pct(p)}${est[key(y,m)]?'（推估）':''}</title></circle>`)}
-   g+=`<path d="${d}" fill="none" stroke="var(--blue2)" stroke-width="${j?1.8:2.4}" ${sty[j]?`stroke-dasharray="${sty[j]}"`:''} opacity="${[1,.8,.6][j]}"/>`+pts.join('')});
-  $('fcLine').innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="各年度每月年增率">${g}</svg><div class="fclg"><span><i class="ln" style="background:var(--blue2)"></i>${y0} 年增率</span><span><i class="ln dash" ></i>${y1}E</span><span><i class="ln dot"></i>${y2}E</span><span class="note" style="font-size:12px">推估年度的年增率固定為 ${pct(f.g)}，所以是水平線</span></div>`}
+  const C=['var(--blue2)','#f0a400','#8b5cf6'];
+  [y0,y1,y2].forEach((y,j)=>{let sol='',das='',pts='';let pv=null;
+   for(let m=1;m<=12;m++){const p=yo(y,m);if(p==null){pv=null;continue}const e=est[key(y,m)],xy=X(m-1).toFixed(1)+','+Y(p).toFixed(1);
+    if(pv){const seg=`M${pv.xy}L${xy}`;if(e||pv.e)das+=seg;else sol+=seg}pv={xy,e};
+    pts+=`<circle cx="${X(m-1)}" cy="${Y(p)}" r="3" fill="${e?'var(--card)':C[j]}" stroke="${C[j]}" stroke-width="2"><title>${y}${j?'E':''} 年 ${m} 月 年增率 ${pct(p)}${e?'（推估）':'（實際）'}</title></circle>`}
+   g+=`<path d="${sol}" fill="none" stroke="${C[j]}" stroke-width="2.4"/><path d="${das}" fill="none" stroke="${C[j]}" stroke-width="2.2" stroke-dasharray="6 4"/>`+pts});
+  $('fcLine').innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="各年度每月年增率">${g}</svg><div class="fclg"><span><i class="ln" style="background:${C[0]}"></i>${y0}</span><span><i class="ln" style="background:${C[1]}"></i>${y1}E</span><span><i class="ln" style="background:${C[2]}"></i>${y2}E</span><span>實線＝已公布　虛線＝推估</span></div>`}
  const mx=Math.max(...[y0,y1,y2].flatMap(y=>[...Array(12)].map((_,i)=>val[key(y,i+1)])));
  $('fc').innerHTML=[...Array(12)].map((_,i)=>{const m=i+1;return`<div><div class="g">${[y0,y1,y2].map((y,j)=>{const k=key(y,m),v=val[k],e=est[k];return`<i class="y${j}${e?' e':''}" style="height:${v/mx*100}%" title="${y} 年 ${m} 月${e?'（推估）':'（實際）'}：${fmt(v,1)} 億"></i>`}).join('')}</div>${m}月</div>`}).join('');
  const t=[y0,y1,y2].map(tot);
@@ -149,7 +156,7 @@ function renderForecast(s){
  <b>計算邏輯</b><br>
  1. 成長率：近 12 個月營收合計 ${fmt(r12)} 億 ÷ 前 12 個月合計 ${fmt(p12)} 億 − 1 = ${pct(p12>0?r12/p12-1:null)}，限制在 −20% 到 +35% 之間，再打七折保守估計，得到 <b>${pct(f.g)}</b>。<br>
  2. ${y0} 年已公布的 ${f.known} 個月直接用實際值（實心柱）；還沒公布的月份 = ${y0-1} 年同月營收 × (1 + ${pct(f.g)})（斜線柱）。<br>
- 3. ${y1} 年每個月 = ${y0} 年同月 × (1 + ${pct(f.g)})；${y2} 年再以 ${y1} 年同月同樣方式推算。用「同月」相乘，所以每年的淡旺季形狀會保留。<br>
+ 3. ${y1} 年每個月 = ${y0} 年同月 × (1 + 該月成長率)。該月成長率 = ${pct(f.g)} ＋（${y0} 年該月實際年增率 − ${pct(f.g)}）× 50%；${y2} 年用 ${y1} 年同月推算，差距只保留 25%。意思是今年哪個月特別強或弱，會延續一部分，再逐年回到整體成長率。用「同月」相乘，所以淡旺季形狀會保留。<br>
  <b>限制</b>：這是用過去成長率外推的簡單模型，不是法人或公司財測，不會反映新產品、景氣反轉或匯率變化，越後面的年份誤差越大，只能當參考。`;
 }
 const svg=$('chart');
