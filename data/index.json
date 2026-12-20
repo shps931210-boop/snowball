@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20 10:53",
+ "updated": "2026-12-20 11:56",
  "source": "FinMind",
  "stocks": [
   {
@@ -229,5 +229,10 @@
   }
  ],
  "calls": 218,
- "problems": []
+ "problems": [
+  "6669 集保: IncompleteRead(65535 bytes read)",
+  "2301 集保: IncompleteRead(73720 bytes read)",
+  "4904 集保: IncompleteRead(73706 bytes read)",
+  "2882 集保: IncompleteRead(73704 bytes read)"
+ ]
 }
