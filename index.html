@@ -191,6 +191,37 @@ svg text{font-size:12px}
 .ksub{margin:-2px 0 6px}
 .kc svg{cursor:grab}.kc svg:active{cursor:grabbing}
 .kc svg text{font-family:Inter,"Noto Sans TC",sans-serif}
+/* 自選股 */
+.wgs button span{font-size:12px;opacity:.7;margin-inline-start:2px}
+.wgs #wNew{border-style:dashed;color:var(--blue2)}
+.wedit{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.wedit input{flex:1 1 200px}
+.whead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:8px}.whead h3{margin:0}
+.wtools{margin-inline-start:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.wtools select,.wtools button{min-height:36px;font-size:14px}.wtools label{display:flex;gap:6px;align-items:center}
+.wrow{display:grid;grid-template-columns:minmax(0,1.4fr) 100px minmax(0,1.3fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.3fr) auto;gap:12px;align-items:center;padding:12px 8px;border-bottom:1px solid var(--line);border-radius:10px;cursor:pointer}
+.wrow:not(.wh):hover{background:color-mix(in srgb,var(--zone) 70%,transparent)}
+.wrow.wh{cursor:default;font-size:13px;color:var(--mut);padding-block:6px;border-radius:0}
+.wrow.wh span:nth-child(n+3){text-align:end}
+.wn b{display:block;font-size:16px}.wn span{font-size:13px;color:var(--mut)}
+.wsp{width:100px;height:32px;display:block}
+.wp{text-align:end}.wp b{display:block;font-size:20px;font-family:"Space Grotesk","Noto Sans TC";line-height:1.15}.wp span{font-size:13px}
+.wm{display:contents}.wm span{text-align:end;font-size:15px}.wm i{display:none}
+.ws{text-align:end}
+.sigp{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:99px;font-size:13px;font-weight:600;color:var(--sc);background:color-mix(in srgb,var(--sc) 12%,transparent);white-space:nowrap}
+.sigp b{background:var(--sc);color:#fff;border-radius:99px;min-width:30px;padding:1px 6px;text-align:center;font-size:14px}
+.wa{display:flex;gap:4px;justify-content:end}
+.wa button{min-height:34px;min-width:34px;padding:0 8px;font-size:14px;background:transparent}
+.wa button:disabled{opacity:.3;cursor:default}
+.wna{grid-template-columns:minmax(0,1.4fr) minmax(0,5fr) auto;cursor:default}
+.wmiss{font-size:14px;color:var(--mut);display:flex;gap:10px;align-items:center;flex-wrap:wrap}.wmiss button{min-height:34px;font-size:14px}
+.wempty{padding:16px 4px}
+@media(max-width:900px){
+.wrow.wh{display:none}
+.wrow{grid-template-columns:minmax(0,1fr) 72px auto;grid-template-areas:"n s p" "m m m" "g g a";gap:6px 10px;padding:12px 4px}
+.wn{grid-area:n}.wsp{grid-area:s;width:72px;height:28px}.wp{grid-area:p}.wm{grid-area:m;display:flex;flex-wrap:wrap;gap:4px 16px}.ws{grid-area:g;text-align:start}.wa{grid-area:a}
+.wm span{font-size:14px;text-align:start}.wm i{display:inline;font-style:normal;color:var(--mut);margin-inline-end:5px;font-size:13px}
+.wna{grid-template-areas:"n a" "m m";grid-template-columns:minmax(0,1fr) auto}.wna .wmiss{grid-area:m}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>document.write('<script src="config.js?v='+Date.now()+'"><\/script>')</script>
@@ -198,7 +229,7 @@ svg text{font-size:12px}
 <body>
 <header><div class="bar">
 <h1>Snowball <span>投資研究站</span></h1>
-<nav><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a></nav>
+<nav><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a></nav>
 </div></header>
 
 <main>
@@ -292,6 +323,21 @@ svg text{font-size:12px}
 <p class="note">手續費 0.1425% × 折數（最低 20 元）；賣出另收證交稅：股票 0.3%、ETF 0.1%。</p>
 </div>
 <div class="panel"><h3>交易紀錄</h3><div class="scroll"><table class="stack" id="log"></table></div></div>
+</section>
+<section data-v="watchlist">
+<div class="chips wgs" id="wGroups" aria-label="自選組合"></div>
+<div id="wEditBox" class="banner wedit" hidden><label for="wName" id="wEditLab">新組合名稱</label><input id="wName" maxlength="20"><button class="pri" id="wSave">儲存</button><button class="ghost" id="wCancel">取消</button></div>
+<div class="search">
+<input id="wq" list="codes" placeholder="輸入代號或名稱加入" aria-label="要加入自選的股票" style="flex:1 1 220px">
+<button class="pri" id="wAdd">加入</button>
+</div>
+<div class="panel">
+<div class="whead"><h3 id="wTitle"></h3><span class="note" id="wSum"></span>
+<div class="wtools"><label class="note">排序 <select id="wSort"><option value="custom">自訂順序</option><option value="chg">漲跌幅</option><option value="score">訊號評分</option><option value="vol">成交量</option><option value="yld">殖利率</option></select></label>
+<button class="ghost" id="wRen">重新命名</button><button class="ghost" id="wDel">刪除組合</button></div></div>
+<div id="wList" class="wlist"></div>
+<p class="note">點任一檔看完整個股研究。收盤、漲跌、成交量是最近一個交易日盤後資料；訊號評分和「買賣訊號」頁同一套規則（70 以上建議買進、45–69 中立、30–44 建議賣出）。自選清單存在這個瀏覽器，有設定雲端同步時會跟著同步。</p>
+</div>
 </section>
 </main>
 <footer>訊號是依固定規則計算的參考評分，不是投資建議。「推估」欄位是用過去成長率簡單外推，不是法人預估；下單前請再以公開資訊觀測站與券商報告確認。</footer>

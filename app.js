@@ -339,10 +339,7 @@ $('q').onkeydown=e=>{if(e.key==='Enter')showStock($('q').value)};
 /* ---------- 買賣訊號 ---------- */
 const VERD=[[70,'建議買進','#c4001f','估值、成長與技術面多數偏多，條件對買方有利。'],[45,'中立','#5d667a','多空因素互相抵銷，可以觀望或續抱，等更明確的訊號。'],[30,'建議賣出','#0a7a42','偏空因素居多，持有者可考慮減碼或設好停損。'],[-1,'不值得投資','#0b3d26','估值偏貴且基本面、籌碼同時轉弱，風險大於報酬。']];
 let sigCode=null;
-async function showSignal(code){
- code=findCode(code);const out=$('sigOut');if(!code){out.innerHTML='';return}
- const s=await getStock(code);if(!s){out.innerHTML=notFound(code);return}
- sigCode=code;$('sq').value=code;
+function sigCalc(s,code){
  const c=s.price.c,n=c.length,last=c[n-1],p=s.per||{},a=annual(s);
  const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(s.price),F=[];
  const fair=a&&p.peAvg?a.fwd*p.peAvg:null;
@@ -360,6 +357,13 @@ async function showSignal(code){
   F.push(['法人籌碼',ratio>.06?2:ratio>.015?1:ratio>-.015?0:ratio>-.06?-1:-2,`近 ${inst.length} 日三大法人合計${tot>=0?'買超':'賣超'} ${fmt(Math.abs(tot))} 張，外資有 ${fd} 天買超。`,.9])}
  const wsum=F.reduce((a,f)=>a+f[3],0),score=Math.round(50+F.reduce((a,f)=>a+f[1]*f[3],0)/wsum*25);
  const [,label,color,desc]=VERD.find(v=>score>=v[0]);
+ return{c,n,last,p,a,F,score,label,color,desc};
+}
+async function showSignal(code){
+ code=findCode(code);const out=$('sigOut');if(!code){out.innerHTML='';return}
+ const s=await getStock(code);if(!s){out.innerHTML=notFound(code);return}
+ sigCode=code;$('sq').value=code;
+ const {c,n,last,p,a,F,score,label,color,desc}=sigCalc(s,code);
  const facts=F.map(([t,v,why])=>`<div class="fac"><span class="t">${t}</span><div class="track"><i style="${v>=0?'left:50%':'right:50%'};width:${Math.abs(v)/2*50}%;background:${v>0?'var(--up)':v<0?'var(--dn)':'var(--mut)'}"></i></div><b class="num ${cls(v)}" style="text-align:end">${v>0?'+':''}${v}</b><div class="why">${why}</div></div>`).join('');
  let more='';
  if(a){
@@ -416,14 +420,88 @@ function delTrade(id){const t=trades.find(x=>x.id===id);if(!t)return;trades=trad
 let undoFn=null,tt;function toast(msg,fn){$('toastT').textContent=msg;undoFn=fn;$('undo').style.display=fn?'':'none';$('toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',5000)}
 $('undo').onclick=()=>{undoFn&&undoFn();$('toast').style.display='none'};
 
-/* ---------- 自選股 ---------- */
+/* ---------- 自選股（多個組合） ---------- */
+function fixGroups(){
+ if(!Array.isArray(prefs.groups)||!prefs.groups.length)prefs.groups=[{name:'我的自選',codes:(prefs.watch||[]).slice()}];
+ prefs.groups.forEach(g=>{g.codes=Array.isArray(g.codes)?g.codes:[];g.name=g.name||'未命名'});
+ prefs.gi=clamp(prefs.gi|0,0,prefs.groups.length-1);
+}
+fixGroups();
+const G=()=>prefs.groups[prefs.gi];
+const W=()=>G().codes;
+const saveW=()=>{prefs.watch=W().slice();savePrefs()};
 function renderWatch(){
- const nm=nameMap();
- $('watch').innerHTML=prefs.watch.map(c=>`<button data-c="${esc(c)}" class="${cur&&cur.code===c?'on':''}">${esc(c)} ${esc(nm[c]?.name||'')}</button>`).join('');
- $('watchBtn').textContent=cur&&prefs.watch.includes(cur.code)?'－ 移出自選':'＋ 加入自選';
+ fixGroups();const nm=nameMap();
+ $('watch').innerHTML=W().map(c=>`<button data-c="${esc(c)}" class="${cur&&cur.code===c?'on':''}">${esc(c)} ${esc(nm[c]?.name||'')}</button>`).join('');
+ $('watchBtn').textContent=cur&&W().includes(cur.code)?'－ 移出自選':'＋ 加入自選';
+ $('watchBtn').title='自選組合：'+G().name;
+ renderWL();
 }
 $('watch').onclick=e=>{const b=e.target.closest('button');if(b)showStock(b.dataset.c)};
-$('watchBtn').onclick=()=>{if(!cur)return;const c=cur.code;prefs.watch=prefs.watch.includes(c)?prefs.watch.filter(x=>x!==c):prefs.watch.concat(c);savePrefs();renderWatch()};
+$('watchBtn').onclick=()=>{if(!cur)return;const c=cur.code,g=G();if(g.codes.includes(c)){g.codes=g.codes.filter(x=>x!==c);toast(`已從「${g.name}」移除 ${c}`)}else{g.codes.push(c);toast(`已加入「${g.name}」`)}saveW();renderWatch()};
+
+let wSort='custom',wEdit=null;
+const spark=c=>{const v=c.slice(-66),lo=Math.min(...v),hi=Math.max(...v),W_=96,H=30,sc=i=>(i/(v.length-1)*W_).toFixed(1),sy=x=>(H-2-(x-lo)/((hi-lo)||1)*(H-4)).toFixed(1);
+ const col=v.at(-1)>=v[0]?'var(--up)':'var(--dn)';return`<svg class="wsp" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${v.map((x,i)=>sc(i)+','+sy(x)).join(' ')}"/></svg>`};
+async function renderWL(){
+ const box=$('wList');if(!box)return;
+ const g=G(),nm=nameMap();
+ $('wGroups').innerHTML=prefs.groups.map((x,i)=>`<button data-g="${i}" class="${i===prefs.gi?'on':''}">${esc(x.name)} <span>${x.codes.length}</span></button>`).join('')+`<button class="ghost" id="wNew">＋ 新增組合</button>`;
+ $('wTitle').textContent=g.name;
+ $('wq').placeholder=`輸入代號或名稱，加入「${g.name}」`;
+ $('wDel').hidden=prefs.groups.length<2;
+ $('wEditBox').hidden=!wEdit;
+ if(wEdit){$('wEditLab').textContent=wEdit==='new'?'新組合名稱':'組合新名稱';$('wName').placeholder=wEdit==='new'?'例如 半導體、存股、觀察中':g.name}
+ const codes=g.codes.slice();
+ if(!codes.length){box.innerHTML='<p class="note wempty">這個組合還沒有股票。在上面輸入代號或名稱（例如 2330、台積電），按「加入」就會出現在這裡。</p>';$('wSum').textContent='';return}
+ const data=await Promise.all(codes.map(getStock));
+ if(G()!==g)return;
+ const rows=codes.map((c,i)=>{const s=data[i];if(!s)return{c,s:null};const R=sigCalc(s,c),pc=s.price.c,ch=R.last-pc[R.n-2],p=s.per||{};
+  return{c,s,R,ch,chp:ch/pc[R.n-2],v:s.price.v[R.n-1],pe:s.etf?null:p.pe,yl:s.etf?(s.etfDiv?s.etfDiv/R.last*100:null):p.yield,d:s.price.d[R.n-1]}});
+ const ok=rows.filter(r=>r.s),key={chg:r=>r.chp,score:r=>r.R.score,vol:r=>r.v,yld:r=>r.yl??-1}[wSort];
+ const list=key?ok.slice().sort((a,b)=>key(b)-key(a)).concat(rows.filter(r=>!r.s)):rows;
+ const up=ok.filter(r=>r.ch>0).length,dn=ok.filter(r=>r.ch<0).length,lastD=ok.map(r=>r.d).sort().at(-1);
+ $('wSum').innerHTML=ok.length?`${codes.length} 檔・上漲 <b class="up">${up}</b>・下跌 <b class="dn">${dn}</b>・平盤 ${ok.length-up-dn}${lastD?'・收盤日 '+esc(lastD):''}`:'';
+ const cust=wSort==='custom';
+ box.innerHTML=`<div class="wrow wh"><span>股票</span><span>近 3 月</span><span>收盤／漲跌</span><span>成交量</span><span>本益比</span><span>殖利率</span><span>訊號評分</span><span></span></div>`+list.map((r,i)=>{
+  const act=`<div class="wa">${cust?`<button data-up="${esc(r.c)}" ${i===0?'disabled':''} aria-label="往上移">↑</button><button data-dn="${esc(r.c)}" ${i===list.length-1?'disabled':''} aria-label="往下移">↓</button>`:''}<button data-rm="${esc(r.c)}" aria-label="移除 ${esc(r.c)}">✕</button></div>`;
+  if(!r.s){const pend=prefs.pending?.[r.c];return`<div class="wrow wna"><div class="wn"><b>${esc(nm[r.c]?.name||r.c)}</b><span>${esc(r.c)}</span></div><div class="wmiss">${pend?'資料抓取中，大約 5–10 分鐘後出現':`還不在追蹤清單，沒有資料 <button class="pri" data-add="${esc(r.c)}">加入追蹤</button>`}</div>${act}</div>`}
+  const R=r.R;return`<div class="wrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
+  <div class="wn"><b>${esc(r.s.name)}</b><span>${esc(r.c)}${r.s.etf?'・ETF':''}</span></div>
+  ${spark(R.c)}
+  <div class="wp num"><b class="${cls(r.ch)}">${fmt(R.last,pxd(R.last))}</b><span class="${cls(r.ch)}">${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.ch),pxd(R.last))}（${pct(r.chp,2)}）</span></div>
+  <div class="wm num"><span><i>成交量</i>${fmt(r.v)} 張</span><span><i>本益比</i>${r.pe?fmt(r.pe,1)+' 倍':'—'}</span><span><i>殖利率</i>${r.yl?fmt(r.yl,2)+'%':'—'}</span></div>
+  <div class="ws"><span class="sigp" style="--sc:${R.color}"><b class="num">${R.score}</b>${R.label}</span></div>
+  ${act}</div>`}).join('');
+}
+$('wGroups').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='wNew'){wEdit='new';renderWL();$('wName').value='';$('wName').focus();return}prefs.gi=+b.dataset.g;wEdit=null;saveW();renderWatch()};
+function addW(q){
+ const raw=String(q||'').trim();if(!raw)return;
+ const c=normCode(findCode(raw)),g=G();
+ if(!nameMap()[c]&&!validCode(c))return toast(`找不到「${raw}」，請輸入股票代號，例如 2603`);
+ if(g.codes.includes(c))return toast(`${c} 已經在「${g.name}」裡`);
+ g.codes.push(c);saveW();$('wq').value='';renderWatch();
+ toast(nameMap()[c]?`已把 ${c} ${nameMap()[c].name} 加入「${g.name}」`:`已加入 ${c}；它還不在追蹤清單，按「加入追蹤」才會開始抓資料`);
+}
+$('wAdd').onclick=()=>addW($('wq').value);
+$('wq').onkeydown=e=>{if(e.key==='Enter')addW($('wq').value)};
+$('wRen').onclick=()=>{wEdit='ren';renderWL();$('wName').value=G().name;$('wName').focus();$('wName').select()};
+$('wCancel').onclick=()=>{wEdit=null;renderWL()};
+function saveName(){const v=$('wName').value.trim().slice(0,20);if(!v){$('wName').focus();return}
+ if(wEdit==='new'){prefs.groups.push({name:v,codes:[]});prefs.gi=prefs.groups.length-1;toast(`已建立組合「${v}」，現在可以加股票進去`)}else G().name=v;
+ wEdit=null;saveW();renderWatch();if(prefs.groups[prefs.gi].codes.length===0)$('wq').focus()}
+$('wSave').onclick=saveName;
+$('wName').onkeydown=e=>{if(e.key==='Enter')saveName();if(e.key==='Escape')$('wCancel').click()};
+$('wDel').onclick=()=>{if(prefs.groups.length<2)return;const i=prefs.gi,g=prefs.groups[i];prefs.groups.splice(i,1);prefs.gi=Math.max(0,i-1);saveW();renderWatch();
+ toast(`已刪除組合「${g.name}」`,()=>{prefs.groups.splice(i,0,g);prefs.gi=i;saveW();renderWatch()})};
+$('wSort').onchange=e=>{wSort=e.target.value;renderWL()};
+$('wList').onclick=e=>{const b=e.target.closest('button');const g=G();
+ if(b){e.stopPropagation();if(b.dataset.add)return;
+  const c=b.dataset.rm||b.dataset.up||b.dataset.dn,i=g.codes.indexOf(c);if(i<0)return;
+  if(b.dataset.rm){g.codes.splice(i,1);saveW();renderWatch();toast(`已從「${g.name}」移除 ${c}`,()=>{g.codes.splice(i,0,c);saveW();renderWatch()});return}
+  const j=b.dataset.up?i-1:i+1;if(j<0||j>=g.codes.length)return;[g.codes[i],g.codes[j]]=[g.codes[j],g.codes[i]];saveW();renderWatch();return}
+ const r=e.target.closest('.wrow[data-c]');if(r){location.hash='stock';showStock(r.dataset.c);scrollTo(0,0)}};
+$('wList').onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('.wrow[data-c]'))e.target.click()};
 
 /* ---------- 投資組合 ---------- */
 const DEMO=[{id:'d1',date:'2025-03-12',code:'2330',side:'buy',qty:200,px:980,disc:.6},{id:'d2',date:'2025-08-05',code:'0050',side:'buy',qty:3000,px:48.5,disc:.6},{id:'d3',date:'2026-02-18',code:'2881',side:'buy',qty:1000,px:85,disc:.6}];
@@ -488,8 +566,8 @@ async function addTrack(code){
    if(!w.ok)throw new Error(why(w.status,true));
   }
   prefs.pending=Object.assign({},prefs.pending,{[code]:Date.now()});
-  if(!prefs.watch.includes(code))prefs.watch=prefs.watch.concat(code);
-  savePrefs();renderWatch();renderPending();showAdd(code);$('newCode').value='';pollPending();
+  if(!W().includes(code))W().push(code);
+  saveW();renderWatch();renderPending();showAdd(code);$('newCode').value='';pollPending();
   toast(`已加入 ${code}，大約 5–10 分鐘後資料會出現，這個頁面會自動更新`);
  }catch(e){toast('加入失敗：'+(e.message||'網路錯誤'))}
 }
@@ -510,11 +588,11 @@ $('ghClear').onclick=()=>{try{localStorage.removeItem('sb.ghToken')}catch(e){}re
 renderGh();renderPending();pollPending();
 
 /* ---------- 分頁 ---------- */
-function route(){const v=['stock','signal','portfolio'].includes(location.hash.slice(1))?location.hash.slice(1):'stock';
+function route(){const v=['stock','signal','portfolio','watchlist'].includes(location.hash.slice(1))?location.hash.slice(1):'stock';
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw()}
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL()}
 addEventListener('hashchange',route);route();
 function renderAll(){renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
-(async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(prefs.watch[0]||'2330');await showSignal('2330')}renderPort()})();
+(async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(W()[0]||'2330');await showSignal('2330')}renderPort()})();
 const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');setHH();addEventListener('resize',setHH);
 }
