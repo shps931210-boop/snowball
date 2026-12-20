@@ -719,7 +719,7 @@ async function renderMarket(){
  if(MS.tab==='pe')drawPE(S);if(MS.tab==='k')drawMK();if(MS.tab==='tr')drawMTrend();
 }
 // 大盤評價溫度計：刻度沿用五區間（−1.5σ／−0.75σ／+0.25σ／+0.75σ），兩端各延伸到 ±2σ
-const TZ=['偏低','低溫','正常','高溫','過熱'];
+const TZ=['偏低','低溫','正常','微熱','過熱'];
 function renderGauge(S,G=$('mGauge')){if(!S){G.innerHTML='<p class="note">本益比資料下次更新後出現</p>';return}
  const tx=110,yt=18,yb=176,tw=24,br=22,by=yb+br-4,lo=S.mu-2*S.sd,hi=S.mu+2*S.sd,Y=v=>yb-(yb-yt)*clamp((v-lo)/(hi-lo),0,1);
  const ed=[lo,...S.lv,hi],z=zoneOf(S.z),c=ZN[z][1];let g=`<defs><clipPath id="tclip${G.id}"><rect x="${tx-tw/2}" y="${yt-tw/2}" width="${tw}" height="${yb-yt+tw}" rx="${tw/2}"/><circle cx="${tx}" cy="${by}" r="${br}"/></clipPath></defs>`;
