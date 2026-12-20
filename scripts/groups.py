@@ -53,6 +53,27 @@ ELEC = {"24", "25", "26", "27", "28", "29", "30", "31", "36"}
 FIN = {"17"}
 NAME2ID = {v: k for k, v in IND.items()}
 
+# 「主題」分頁：概念股名單（找不到的代號會自動略過，要增減直接改這裡）
+THEMES = {
+    "AI": ("AI 伺服器、晶片與散熱供應鏈",
+           "2330 2454 3661 3443 5274 2382 3231 6669 2317 2356 2376 3017 3324 2308 2345 2383 2368 3711 8210 2059"),
+    "機器人": ("工業／人形機器人：控制器、伺服、減速機、線性傳動與視覺",
+            "2049 4576 1590 2359 8374 4583 1597 2365 6215 7750 4540 2308 6188 3019 6414"),
+    "矽光子": ("矽光子：光通訊元件、光收發模組、磊晶與先進封裝",
+            "2330 3711 3363 3081 4979 3450 6442 2455 3105 4977 3163 4908 6451"),
+    "低軌衛星": ("低軌衛星：地面站、天線、射頻元件與衛星用 PCB",
+             "2314 3491 2313 6285 6271 2367 8086 2485 3062"),
+    "CPO": ("共同封裝光學（CPO）：光引擎、光纖連接、交換器與封裝",
+            "2330 3711 3363 3450 6442 4979 3081 3163 2345 6451 4977"),
+}
+THEME_ID = {"AI": "t1", "機器人": "t2", "矽光子": "t3", "低軌衛星": "t4", "CPO": "t5", "產業龍頭": "t6", "高成長股": "t7"}
+LEADER_DESC = "各產業龍頭：每個產業（上市＋上櫃）挑最新收盤市值最大的一家。"
+# 高成長股條件（用證交所／櫃買中心最新一期月營收）
+GROW_CUM, GROW_MON, GROW_MIN = 25.0, 20.0, 1.0   # 累計年增 %、當月年增 %、當月營收下限（億元）
+GROW_MAX = 40
+GROW_DESC = (f"高成長股條件：今年累計營收年增 ≥ {GROW_CUM:g}%，且最新月營收年增 ≥ {GROW_MON:g}%，"
+             f"且最新月營收 ≥ {GROW_MIN:g} 億元；符合的公司依累計營收年增率取前 {GROW_MAX} 名。")
+
 log_lines: list[str] = []
 
 
@@ -169,6 +190,34 @@ def basics():
 
 
 # ---------------------------------------------------------------- 每日行情
+def revenue():
+    """最新一期月營收：{代號: (當月營收億元, 當月年增%, 累計年增%, 資料年月)}"""
+    out = {}
+    for mk, url in (("tw", "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"),
+                    ("otc", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O")):
+        try:
+            rows = fetch(url, 0.5)
+            if not rows:
+                raise RuntimeError("空的")
+            r0 = rows[0]
+            kc = key(r0, "公司代號") or key(r0, "Code")
+            km = key(r0, "當月營收", avoid=("增減", "上月", "去年", "累計"))
+            ky = key(r0, "去年同月增減")
+            kcy = key(r0, "累計", "增減")
+            kym = key(r0, "資料年月")
+            if not (kc and km and ky and kcy):
+                raise RuntimeError("找不到欄位，欄位有：" + ",".join(list(r0)[:20]))
+            for x in rows:
+                c = str(x.get(kc) or "").strip()
+                m, y, cy = num(x.get(km)), num(x.get(ky)), num(x.get(kcy))
+                if c and m is not None and y is not None and cy is not None:
+                    out[c] = (m / 1e5, y, cy, str(x.get(kym) or "").strip())  # 千元 → 億元
+            log(f"月營收 {mk}：{sum(1 for r in rows if str(r.get(kc) or '').strip() in out)} 家")
+        except Exception as e:
+            log(f"月營收 {mk} 失敗：{e}")
+    return out
+
+
 def roc(d: date) -> str:
     return f"{d.year - 1911}/{d:%m/%d}"
 
@@ -490,6 +539,34 @@ def main() -> int:
         ind = b["ind"]
         if ind in IND or (ind and not ind.isdigit()):
             G[ind].append(c)
+    DESC, TAB = {}, {}
+    for t, (desc, codes) in THEMES.items():
+        mem = [c for c in dict.fromkeys(codes.split()) if c in B]
+        if mem:
+            G[t] = mem; DESC[t] = desc; TAB[t] = "主題"
+    # 產業龍頭：最新一天收盤市值最大的一家
+    days0 = sorted(p.stem for p in RAW.glob("*.json") if not p.stem.startswith("_"))
+    if days0:
+        r0 = load_json(RAW / f"{days0[-1]}.json", {})
+        q0 = {**(r0.get("otc") or {}), **(r0.get("tw") or {})}
+        best = {}
+        for c, b in B.items():
+            if b["ind"] in IND and b["sh"] and c in q0:
+                cap = b["sh"] * q0[c][3]
+                if cap > best.get(b["ind"], ("", 0))[1]:
+                    best[b["ind"]] = (c, cap)
+        lead = [c for c, _ in sorted(best.values(), key=lambda v: -v[1])]
+        if lead:
+            G["產業龍頭"] = lead; DESC["產業龍頭"] = LEADER_DESC; TAB["產業龍頭"] = "主題"
+    REV = revenue()
+    if REV:
+        gr = [(c, v) for c, v in REV.items() if c in B and v[2] >= GROW_CUM and v[1] >= GROW_MON and v[0] >= GROW_MIN]
+        gr.sort(key=lambda cv: -cv[1][2])
+        if gr:
+            ym = max((v[3] for _, v in gr), default="")
+            G["高成長股"] = [c for c, _ in gr[:GROW_MAX]]
+            DESC["高成長股"] = GROW_DESC + (f"（月營收資料：{ym}）" if ym else "")
+            TAB["高成長股"] = "主題"
     # 每天每族群：開高低收報酬、成交金額、本益比
     ser = {g: {"d": [], "o": [], "h": [], "l": [], "c": [], "v": [], "pe": [], "nq": []} for g in G}
     lastrec = None
@@ -575,7 +652,7 @@ def main() -> int:
         for i in range(len(S["d"])):
             o.append(round(prev * S["o"][i], 2)); h.append(round(prev * S["h"][i], 2))
             l.append(round(prev * S["l"][i], 2)); prev *= S["c"][i]; c.append(round(prev, 2))
-        gid = g if g.isdigit() else "x" + hashlib.md5(g.encode()).hexdigest()[:6]
+        gid = THEME_ID.get(g) or (g if g.isdigit() else "x" + hashlib.md5(g.encode()).hexdigest()[:6])
         name = IND.get(g, g)
         (OUT / "g" / f"{gid}.json").write_text(json.dumps({"id": gid, "name": name, "d": S["d"], "o": o, "h": h, "l": l, "c": c, "v": S["v"],
                                                            "updated": NOW.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -611,7 +688,7 @@ def main() -> int:
                 mg["mr"] += a[0]; mg["mr0"] += a[1] if a[1] is not None else a[0]
                 mg["sh"] += a[2]; mg["sh0"] += a[3] if a[3] is not None else a[2]; mg["n"] += 1
         rows.sort(key=lambda r: -r[3])
-        groups.append({"id": gid, "name": name, "tab": "電子" if g in ELEC else "金融" if g in FIN else "傳產",
+        groups.append({"id": gid, "name": name, "tab": TAB.get(g) or ("電子" if g in ELEC else "金融" if g in FIN else "傳產"), "desc": DESC.get(g),
                        "n": len(mem), "nq": len(rows), "pct": round(pct * 100, 2), "m20": round(m20 * 100, 2) if m20 is not None else None,
                        "rel": round((pct - tr) * 100, 2) if tr is not None else None,
                        "rel20": round((m20 - t20) * 100, 2) if m20 is not None and t20 is not None else None,
