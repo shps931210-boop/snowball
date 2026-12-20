@@ -1,0 +1,57 @@
+# 族群分頁的資料：上市上櫃全部公司依產業分族群，算族群指數 K 線、成分股漲跌、法人與資券。
+# 每天的原始行情存在 Actions cache（不放進 repository），第一次會往回補約 330 個交易日，可能要跑兩三次才補完。
+# 也可以到 Actions 頁面 → 族群更新 → Run workflow 手動更新。
+name: 族群更新
+
+on:
+  schedule:                  # 時間是 UTC，換算成台灣時間
+    - cron: "55 6 * * 1-5"   # 14:55 收盤行情
+    - cron: "40 9 * * 1-5"   # 17:40 補法人買賣超
+    - cron: "30 13 * * 1-5"  # 21:30 補融資融券
+    - cron: "30 2 * * 6"     # 週六 10:30 補歷史
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/groups.py", ".github/workflows/groups.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: groups
+  cancel-in-progress: false
+
+jobs:
+  groups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 讀取之前抓過的行情
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/gr
+          key: groups-raw-${{ github.run_id }}
+          restore-keys: groups-raw-
+      - name: 抓族群資料
+        env:
+          TZ: Asia/Taipei
+        run: python scripts/groups.py
+      - name: 保存行情
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/gr
+          key: groups-raw-${{ github.run_id }}
+      - name: 存回 repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/groups.json data/g
+          if git diff --cached --quiet; then echo "資料沒有變化"; exit 0; fi
+          git commit -q -m "更新族群資料 $(date +'%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          exit 1

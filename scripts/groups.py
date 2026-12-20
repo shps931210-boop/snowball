@@ -1,0 +1,598 @@
+"""族群資料：每天盤後由 GitHub Actions（groups.yml）執行，寫出「族群」分頁用的資料。
+
+族群怎麼分
+  上市、上櫃公司依證交所／櫃買中心的「產業別」分組（例如半導體、電子零組件、航運），
+  上市和上櫃同一產業併成同一個族群。
+
+資料來源（免費、不用金鑰）
+  證交所開放資料 t187ap03_L、櫃買開放資料 mopsfin_t187ap03_O：產業別、已發行股數（算市值權重）
+  證交所 MI_INDEX（每日收盤行情，含本益比）、櫃買每日收盤行情：每天每檔的開高低收與成交金額
+  證交所 T86、櫃買三大法人：最新一天的法人買賣超
+  證交所、櫃買融資融券餘額：最新一天的資券
+
+族群指數（市值加權）
+  每天：族群報酬 = Σ（前一日市值 × 個股當日報酬）÷ Σ 前一日市值，開高低也用同樣方式算，
+  再一天一天連乘成指數（期間第一天 = 1000）。市值用目前已發行股數 × 前一日收盤。
+
+每天的原始行情存在 .cache/gr/（由 GitHub Actions cache 保存，不放進 repository），
+第一次會往回補約 330 個交易日，一次跑不完就留到下一次。
+只用 Python 內建模組。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "data"
+RAW = ROOT / ".cache" / "gr"
+TW = timezone(timedelta(hours=8))
+NOW = datetime.now(TW)
+TODAY = NOW.date()
+KEEP = 330                                            # 保留幾個交易日
+MAX_SEC = int(os.environ.get("GROUPS_MAX_SEC", "1500"))  # 這次最多花幾秒補歷史
+GAP = 3.2                                             # 證交所、櫃買請求間隔（秒），太快會被暫時封鎖
+UA = {"User-Agent": "Mozilla/5.0 (snowball)", "Accept": "application/json,text/plain,*/*"}
+
+IND = {"01": "水泥", "02": "食品", "03": "塑膠", "04": "紡織纖維", "05": "電機機械", "06": "電器電纜", "08": "玻璃陶瓷",
+       "09": "造紙", "10": "鋼鐵", "11": "橡膠", "12": "汽車", "14": "建材營造", "15": "航運", "16": "觀光餐旅",
+       "17": "金融保險", "18": "貿易百貨", "20": "其他", "21": "化學", "22": "生技醫療", "23": "油電燃氣", "24": "半導體",
+       "25": "電腦及週邊設備", "26": "光電", "27": "通信網路", "28": "電子零組件", "29": "電子通路", "30": "資訊服務",
+       "31": "其他電子", "32": "文化創意", "33": "農業科技", "34": "電子商務", "35": "綠能環保", "36": "數位雲端",
+       "37": "運動休閒", "38": "居家生活"}
+ELEC = {"24", "25", "26", "27", "28", "29", "30", "31", "36"}
+FIN = {"17"}
+NAME2ID = {v: k for k, v in IND.items()}
+
+log_lines: list[str] = []
+
+
+def log(*a):
+    s = " ".join(str(x) for x in a)
+    print(s, flush=True)
+    log_lines.append(s)
+
+
+def num(x):
+    if x is None:
+        return None
+    s = re.sub(r"<[^>]+>", "", str(x)).replace(",", "").strip()
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+_last = 0.0
+
+
+def fetch(url: str, gap: float = GAP):
+    global _last
+    w = gap - (time.time() - _last)
+    if w > 0:
+        time.sleep(w)
+    req = urllib.request.Request(url, headers=UA)
+    err = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                raw = r.read()
+            _last = time.time()
+            txt = raw.decode("utf-8-sig", "replace").strip()
+            if not txt or txt[0] not in "[{":
+                raise RuntimeError("不是 JSON：" + txt[:80].replace("\n", " "))
+            return json.loads(txt)
+        except Exception as e:
+            err = e
+            _last = time.time()
+            time.sleep(4)
+    raise err
+
+
+def key(d: dict, *must, avoid=()):
+    """在欄位名稱裡找同時包含 must 的那一個"""
+    for k in d:
+        if all(m in k for m in must) and not any(a in k for a in avoid):
+            return k
+    return None
+
+
+def tables(js) -> list[tuple[list, list]]:
+    """把證交所／櫃買各種 JSON 格式整理成 [(欄位, 資料列)]"""
+    out = []
+    if isinstance(js, dict):
+        for t in js.get("tables") or []:
+            if isinstance(t, dict) and t.get("data"):
+                out.append((t.get("fields") or [], t["data"]))
+        for k, v in js.items():
+            m = re.fullmatch(r"data(\d*)", k)
+            if m and isinstance(v, list) and v and isinstance(v[0], list):
+                out.append((js.get("fields" + m.group(1)) or [], v))
+        if isinstance(js.get("aaData"), list) and js["aaData"]:
+            out.append((js.get("fields") or [], js["aaData"]))
+    return out
+
+
+def col(fields, *must, avoid=()):
+    for i, f in enumerate(fields):
+        f = re.sub(r"<[^>]+>", "", str(f))
+        if all(m in f for m in must) and not any(a in f for a in avoid):
+            return i
+    return None
+
+
+# ---------------------------------------------------------------- 基本資料
+def basics():
+    """{代號: {name, ind(產業代碼), sh(股數), mk(tw/otc)}}"""
+    out = {}
+    for mk, url in (("tw", "https://openapi.twse.com.tw/v1/opendata/t187ap03_L"),
+                    ("otc", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O")):
+        try:
+            rows = fetch(url, 0.5)
+            if not rows:
+                raise RuntimeError("空的")
+            r0 = rows[0]
+            kc = key(r0, "公司代號") or key(r0, "Code")
+            kn = key(r0, "公司簡稱") or key(r0, "簡稱") or key(r0, "Name")
+            ki = key(r0, "產業別") or key(r0, "Industry")
+            ks = key(r0, "已發行普通股數") or key(r0, "發行股數") or key(r0, "Shares")
+            if not (kc and ki):
+                raise RuntimeError("找不到欄位，欄位有：" + ",".join(list(r0)[:20]))
+            for x in rows:
+                c = str(x.get(kc) or "").strip()
+                ind = str(x.get(ki) or "").strip()
+                if not c:
+                    continue
+                if ind and not ind.isdigit():
+                    for v in (ind, ind.removesuffix("業"), ind.removesuffix("工業"), ind.removesuffix("業").removesuffix("工")):
+                        if v in NAME2ID:
+                            ind = NAME2ID[v]
+                            break
+                ind = ind.zfill(2) if ind.isdigit() else ind
+                out[c] = {"name": str(x.get(kn) or c).strip(), "ind": ind, "sh": num(x.get(ks)) if ks else None, "mk": mk}
+            log(f"基本資料 {mk}：{sum(1 for v in out.values() if v['mk'] == mk)} 家")
+        except Exception as e:
+            log(f"基本資料 {mk} 失敗：{e}")
+    return out
+
+
+# ---------------------------------------------------------------- 每日行情
+def roc(d: date) -> str:
+    return f"{d.year - 1911}/{d:%m/%d}"
+
+
+def tw_day(d: date):
+    """上市：{代號: [開, 高, 低, 收, 前收, 成交金額(百萬), 本益比]}；None＝當天沒開盤"""
+    js = fetch(f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d:%Y%m%d}&type=ALLBUT0999&response=json")
+    stat = str(js.get("stat", "")) if isinstance(js, dict) else ""
+    for fields, data in tables(js):
+        ic, icl = col(fields, "證券代號"), col(fields, "收盤價")
+        if ic is None or icl is None:
+            continue
+        io, ih, il, iv = col(fields, "開盤價"), col(fields, "最高價"), col(fields, "最低價"), col(fields, "成交金額")
+        isg, idf, ipe = col(fields, "漲跌", "+/-"), col(fields, "漲跌價差"), col(fields, "本益比")
+        out = {}
+        for r in data:
+            c = str(r[ic]).strip()
+            cl = num(r[icl])
+            if not cl:
+                continue
+            sg = re.sub(r"<[^>]+>", "", str(r[isg])).strip() if isg is not None else ""
+            df = num(r[idf]) if idf is not None else None
+            if df is None or sg not in ("+", "-", ""):
+                continue  # X：除權息後無法比價
+            pc = cl - df if sg == "+" else cl + df if sg == "-" else cl
+            if pc <= 0:
+                continue
+            o, h, l = (num(r[i]) if i is not None else None for i in (io, ih, il))
+            out[c] = [o or cl, h or cl, l or cl, cl, round(pc, 4), round((num(r[iv]) or 0) / 1e6, 2),
+                      num(r[ipe]) if ipe is not None else None]
+        return out
+    if "沒有符合" in stat or "查詢日期" in stat or not tables(js):
+        return None
+    raise RuntimeError("上市行情格式不同：" + stat[:60])
+
+
+OTC_URLS = [
+    "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?date={ad}&type=EW&response=json",
+    "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQ?date={ad}&type=EW&response=json",
+    "https://www.tpex.org.tw/web/stock/aftertrading/otc_quotes_no1430/stk_wn1430_result.php?l=zh-tw&d={roc}&se=EW&o=json",
+    "https://www.tpex.org.tw/web/stock/aftertrading/daily_close_quotes/stk_quote_result.php?l=zh-tw&d={roc}&se=EW&o=json",
+]
+otc_ok: list[str] = []
+
+
+def otc_parse(js):
+    for fields, data in tables(js):
+        if not data or not isinstance(data[0], list):
+            continue
+        if fields:
+            ic, icl, ich = col(fields, "代號"), col(fields, "收盤"), col(fields, "漲跌", avoid=("%", "幅"))
+            io, ih, il, iv = col(fields, "開盤"), col(fields, "最高"), col(fields, "最低"), col(fields, "成交金額")
+        else:  # 舊格式沒有欄位名稱：代號,名稱,收盤,漲跌,開盤,最高,最低,均價,成交股數,成交金額,...
+            ic, icl, ich, io, ih, il, iv = 0, 2, 3, 4, 5, 6, 9
+        if None in (ic, icl, ich):
+            continue
+        out = {}
+        for r in data:
+            if len(r) <= max(i for i in (ic, icl, ich, io, ih, il, iv) if i is not None):
+                continue
+            c = str(r[ic]).strip()
+            cl, ch = num(r[icl]), num(r[ich])
+            if not cl or ch is None:
+                continue
+            pc = cl - ch
+            if pc <= 0:
+                continue
+            o, h, l = (num(r[i]) if i is not None else None for i in (io, ih, il))
+            out[c] = [o or cl, h or cl, l or cl, cl, round(pc, 4), round((num(r[iv]) or 0) / 1e6, 2) if iv is not None else 0, None]
+        if len(out) > 50:
+            return out
+    return None
+
+
+def otc_day(d: date):
+    urls = otc_ok + [u for u in OTC_URLS if u not in otc_ok]
+    last = None
+    for u in urls:
+        url = u.format(ad=f"{d:%Y/%m/%d}", roc=roc(d))
+        try:
+            js = fetch(url)
+        except Exception as e:
+            last = e
+            continue
+        out = otc_parse(js)
+        if out:
+            if u not in otc_ok:
+                otc_ok.insert(0, u)
+                log("上櫃行情來源：", u.split("?")[0])
+            return out
+        n = len((js.get("tables") or [{}])[0].get("data") or []) if isinstance(js, dict) and js.get("tables") else len(js.get("aaData") or []) if isinstance(js, dict) else 0
+        if otc_ok and u == otc_ok[0] and n == 0:
+            return None  # 已知可用的來源，當天沒資料＝沒開盤
+        last = RuntimeError(f"{u.split('?')[0]} 解析不到：" + json.dumps(js, ensure_ascii=False)[:160])
+    raise last or RuntimeError("上櫃行情抓不到")
+
+
+# ---------------------------------------------------------------- 最新一天：法人、資券
+def inst_latest(d: date, close: dict):
+    """{代號: [外資, 投信, 自營, 合計]}（百萬元，用收盤價把股數換成金額）"""
+    out = {}
+    try:
+        js = fetch(f"https://www.twse.com.tw/rwd/zh/fund/T86?date={d:%Y%m%d}&selectType=ALLBUT0999&response=json")
+        for fields, data in tables(js):
+            ic = col(fields, "證券代號")
+            jf = col(fields, "外陸資買賣超", avoid=("自營",)) or col(fields, "外資", "買賣超", avoid=("自營",))
+            jt, jd, ja = col(fields, "投信買賣超"), col(fields, "自營商買賣超股數", avoid=("自行", "避險")), col(fields, "三大法人買賣超")
+            if None in (ic, jf, jt, ja):
+                continue
+            for r in data:
+                c = str(r[ic]).strip()
+                px = close.get(c)
+                if px:
+                    v = [num(r[j]) or 0 for j in (jf, jt, jd if jd is not None else ja, ja)]
+                    if jd is None:
+                        v[2] = v[3] - v[0] - v[1]
+                    out[c] = [round(x * px / 1e6, 2) for x in v]
+            break
+        log(f"上市法人：{len(out)} 檔")
+    except Exception as e:
+        log("上市法人失敗：", e)
+    n0 = len(out)
+    for u in ("https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?type=Daily&sect=EW&date={ad}&response=json",
+              "https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php?l=zh-tw&o=json&se=EW&t=D&d={roc}"):
+        try:
+            js = fetch(u.format(ad=f"{d:%Y/%m/%d}", roc=roc(d)))
+            for fields, data in tables(js):
+                if fields:
+                    ic = col(fields, "代號")
+                    jf = col(fields, "外資及陸資", "買賣超", avoid=("自營",)) or col(fields, "外資", "買賣超", avoid=("自營",))
+                    jt = col(fields, "投信", "買賣超")
+                    jd = col(fields, "自營商", "買賣超", avoid=("自行", "避險", "外資"))
+                    ja = col(fields, "三大法人")
+                else:
+                    ic, jf, jt, jd, ja = 0, 4, 13, 22, 23
+                if None in (ic, jf, jt, ja) or not data or len(data[0]) <= max(jf, jt, ja):
+                    continue
+                for r in data:
+                    c = str(r[ic]).strip()
+                    px = close.get(c)
+                    if px and c not in out:
+                        v = [num(r[j]) or 0 for j in (jf, jt, jd if jd is not None else ja, ja)]
+                        if jd is None:
+                            v[2] = v[3] - v[0] - v[1]
+                        out[c] = [round(x * px / 1e6, 2) for x in v]
+                break
+            if len(out) > n0 + 50:
+                log(f"上櫃法人：{len(out) - n0} 檔（{u.split('?')[0]}）")
+                break
+        except Exception as e:
+            log("上櫃法人失敗：", u.split("?")[0], e)
+    return out
+
+
+def margin_latest(d: date):
+    """{代號: [資餘, 資前日餘, 券餘, 券前日餘]}（張）"""
+    out = {}
+
+    def from_rows(rows, tag):
+        if not rows:
+            return 0
+        r0 = rows[0]
+        kc = key(r0, "代號") or key(r0, "Code")
+        k1, k0 = key(r0, "融資", "今日餘額") or key(r0, "資餘額", avoid=("前",)), key(r0, "融資", "前日餘額") or key(r0, "前資餘額")
+        k3, k2 = key(r0, "融券", "今日餘額") or key(r0, "券餘額", avoid=("前",)), key(r0, "融券", "前日餘額") or key(r0, "前券餘額")
+        if not (kc and k1 and k3):
+            log(f"{tag} 欄位：", ",".join(list(r0)[:24]))
+            return 0
+        n = 0
+        for x in rows:
+            c = str(x.get(kc) or "").strip()
+            if c and c not in out:
+                out[c] = [num(x.get(k1)) or 0, num(x.get(k0)) or 0 if k0 else None, num(x.get(k3)) or 0, num(x.get(k2)) or 0 if k2 else None]
+                n += 1
+        return n
+
+    try:
+        n = from_rows(fetch("https://openapi.twse.com.tw/v1/exchangeReport/MI_MARGN", 0.5), "上市資券")
+        log(f"上市資券：{n} 檔")
+    except Exception as e:
+        log("上市資券失敗：", e)
+    # 櫃買：先試開放資料，再試網站
+    try:
+        n = from_rows(fetch("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_margin_balance", 0.5), "上櫃資券")
+        log(f"上櫃資券：{n} 檔")
+        if n:
+            return out
+    except Exception as e:
+        log("上櫃資券開放資料失敗：", e)
+    for u in ("https://www.tpex.org.tw/www/zh-tw/margin/balance?date={ad}&response=json",
+              "https://www.tpex.org.tw/web/stock/margin_trading/margin_balance/margin_bal_result.php?l=zh-tw&o=json&d={roc}"):
+        try:
+            js = fetch(u.format(ad=f"{d:%Y/%m/%d}", roc=roc(d)))
+            for fields, data in tables(js):
+                if fields:
+                    ic, j0, j1 = col(fields, "代號"), col(fields, "前資餘額"), col(fields, "資餘額", avoid=("前",))
+                    j2, j3 = col(fields, "前券餘額"), col(fields, "券餘額", avoid=("前",))
+                else:
+                    ic, j0, j1, j2, j3 = 0, 2, 6, 10, 14
+                if None in (ic, j1, j3) or not data or len(data[0]) <= max(j1, j3):
+                    continue
+                n = 0
+                for r in data:
+                    c = str(r[ic]).strip()
+                    if c and c not in out:
+                        out[c] = [num(r[j1]) or 0, num(r[j0]) if j0 is not None else None, num(r[j3]) or 0, num(r[j2]) if j2 is not None else None]
+                        n += 1
+                log(f"上櫃資券：{n} 檔（{u.split('?')[0]}）")
+                if n:
+                    return out
+        except Exception as e:
+            log("上櫃資券失敗：", u.split("?")[0], e)
+    return out
+
+
+# ---------------------------------------------------------------- 主程式
+def load_json(p: Path, default):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def backfill():
+    RAW.mkdir(parents=True, exist_ok=True)
+    state = load_json(RAW / "_state.json", {"empty": []})
+    empty = set(state.get("empty", []))
+    have = {p.stem for p in RAW.glob("*.json") if not p.stem.startswith("_")}
+    t0 = time.time()
+    got = 0
+    d = TODAY
+    trading = 0
+    cands = []
+    while trading < KEEP + 5 and d > TODAY - timedelta(days=560):
+        if d.weekday() < 5 and d.isoformat() not in empty:
+            cands.append(d)
+            trading += 1
+        d -= timedelta(days=1)
+    fails = 0
+    for d in cands:
+        ds = d.isoformat()
+        rec = load_json(RAW / f"{ds}.json", None) if ds in have else None
+        if rec and rec.get("tw") and rec.get("otc") is not None:
+            continue
+        if d == TODAY and NOW.hour < 14:
+            continue
+        if time.time() - t0 > MAX_SEC:
+            log(f"補歷史時間到，這次補了 {got} 天，剩下的下次再補")
+            break
+        try:
+            rec = rec or {}
+            if not rec.get("tw"):
+                tw = tw_day(d)
+                if tw is None:
+                    if d < TODAY:
+                        empty.add(ds)
+                    continue
+                rec["tw"] = tw
+            if rec.get("otc") is None:
+                try:
+                    rec["otc"] = otc_day(d) or {}
+                except Exception as e:
+                    rec["otcErr"] = rec.get("otcErr", 0) + 1
+                    if rec["otcErr"] >= 3:
+                        rec["otc"] = {}
+                    log(f"{ds} 上櫃失敗：{e}")
+            (RAW / f"{ds}.json").write_text(json.dumps(rec, separators=(",", ":")), encoding="utf-8")
+            got += 1
+            fails = 0
+        except Exception as e:
+            fails += 1
+            log(f"{ds} 抓取失敗：{e}")
+            if fails >= 4:
+                log("連續失敗，可能被暫時封鎖，這次先停止補歷史")
+                break
+    # 太舊的刪掉
+    keep_from = (cands[-1] if cands else TODAY).isoformat()
+    for p in RAW.glob("*.json"):
+        if not p.stem.startswith("_") and p.stem < keep_from:
+            p.unlink()
+    state["empty"] = sorted(x for x in empty if x >= keep_from)
+    (RAW / "_state.json").write_text(json.dumps(state), encoding="utf-8")
+    log(f"補歷史：本次 {got} 天，花 {time.time() - t0:.0f} 秒")
+
+
+def main() -> int:
+    B = basics()
+    if not B:
+        log("沒有基本資料，停止")
+        return 1
+    backfill()
+    days = sorted(p.stem for p in RAW.glob("*.json") if not p.stem.startswith("_"))[-KEEP:]
+    if not days:
+        log("沒有任何行情資料")
+        return 1
+    # 族群成員
+    G = defaultdict(list)
+    for c, b in B.items():
+        ind = b["ind"]
+        if ind in IND or (ind and not ind.isdigit()):
+            G[ind].append(c)
+    # 每天每族群：開高低收報酬、成交金額、本益比
+    ser = {g: {"d": [], "o": [], "h": [], "l": [], "c": [], "v": [], "pe": [], "nq": []} for g in G}
+    lastrec = None
+    for ds in days:
+        rec = load_json(RAW / f"{ds}.json", {})
+        q = {**(rec.get("otc") or {}), **(rec.get("tw") or {})}
+        if not q:
+            continue
+        lastrec = (ds, q, rec)
+        for g, mem in G.items():
+            S = ser[g]
+            wo = wh = wl = wc = wt = val = cap = earn = 0.0
+            nq = 0
+            for c in mem:
+                x = q.get(c)
+                if not x:
+                    continue
+                o, h, l, cl, pc, v, pe = x
+                val += v or 0
+                sh = B[c]["sh"]
+                if not sh:
+                    continue
+                w = sh * pc
+                wo += w * o / pc
+                wh += w * max(h, o, cl) / pc
+                wl += w * min(l, o, cl) / pc
+                wc += w * cl / pc
+                wt += w
+                nq += 1
+                if pe and pe > 0:
+                    cap += sh * cl
+                    earn += sh * cl / pe
+            if wt <= 0:
+                continue
+            S["d"].append(ds)
+            for k, a in (("o", wo), ("h", wh), ("l", wl), ("c", wc)):
+                S[k].append(a / wt)
+            S["v"].append(round(val / 100, 2))  # 億元
+            S["pe"].append(round(cap / earn, 2) if earn > 0 else None)
+            S["nq"].append(nq)
+    if not lastrec:
+        return 1
+    ld, lq, lrec = lastrec
+    log(f"最新交易日 {ld}，共 {len(days)} 天，上櫃 {len(lrec.get('otc') or {})} 檔")
+
+    close = {c: x[3] for c, x in lq.items()}
+    INST = inst_latest(date.fromisoformat(ld), close)
+    MG = margin_latest(date.fromisoformat(ld))
+
+    mk = load_json(OUT / "market.json", {})
+    tx = mk.get("taiex") or {}
+    tmap = dict(zip(tx.get("d", []), tx.get("c", [])))
+
+    def tx_ret(d1, d0):
+        a, b = tmap.get(d1), tmap.get(d0)
+        return a / b - 1 if a and b else None
+
+    (OUT / "g").mkdir(parents=True, exist_ok=True)
+    groups = []
+    for g, mem in G.items():
+        S = ser[g]
+        if len(S["d"]) < 2 or S["d"][-1] != ld:
+            continue
+        # 連乘成指數（第一天收盤＝1000）
+        prev = 1000.0 / S["c"][0]
+        o, h, l, c = [], [], [], []
+        for i in range(len(S["d"])):
+            o.append(round(prev * S["o"][i], 2)); h.append(round(prev * S["h"][i], 2))
+            l.append(round(prev * S["l"][i], 2)); prev *= S["c"][i]; c.append(round(prev, 2))
+        gid = g if g.isdigit() else "x" + hashlib.md5(g.encode()).hexdigest()[:6]
+        name = IND.get(g, g)
+        (OUT / "g" / f"{gid}.json").write_text(json.dumps({"id": gid, "name": name, "d": S["d"], "o": o, "h": h, "l": l, "c": c, "v": S["v"],
+                                                           "updated": NOW.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        n = len(c)
+        pct = c[-1] / c[-2] - 1
+        m20 = c[-1] / c[-21] - 1 if n > 20 else None
+        pes = [x for x in S["pe"] if x]
+        pez = None
+        if S["pe"][-1] and len(pes) >= 60:
+            mu = sum(pes) / len(pes)
+            sd = (sum((x - mu) ** 2 for x in pes) / len(pes)) ** .5
+            pez = round((S["pe"][-1] - mu) / sd, 2) if sd > 0 else None
+        tr = tx_ret(ld, S["d"][-2])
+        t20 = tx_ret(ld, S["d"][-21]) if n > 20 else None
+        rows = []
+        up = dn = fl = 0
+        ch = {"f": 0.0, "t": 0.0, "de": 0.0, "tot": 0.0, "n": 0}
+        mg = {"mr": 0.0, "mr0": 0.0, "sh": 0.0, "sh0": 0.0, "n": 0}
+        for cd in mem:
+            x = lq.get(cd)
+            if not x:
+                continue
+            p = x[3] / x[4] - 1
+            up += p > 0
+            dn += p < 0
+            fl += p == 0
+            rows.append([cd, B[cd]["name"], x[3], round(p * 100, 2), x[5], B[cd]["mk"]])
+            if cd in INST:
+                a = INST[cd]
+                ch["f"] += a[0]; ch["t"] += a[1]; ch["de"] += a[2]; ch["tot"] += a[3]; ch["n"] += 1
+            if cd in MG:
+                a = MG[cd]
+                mg["mr"] += a[0]; mg["mr0"] += a[1] if a[1] is not None else a[0]
+                mg["sh"] += a[2]; mg["sh0"] += a[3] if a[3] is not None else a[2]; mg["n"] += 1
+        rows.sort(key=lambda r: -r[3])
+        groups.append({"id": gid, "name": name, "tab": "電子" if g in ELEC else "金融" if g in FIN else "傳產",
+                       "n": len(mem), "nq": len(rows), "pct": round(pct * 100, 2), "m20": round(m20 * 100, 2) if m20 is not None else None,
+                       "rel": round((pct - tr) * 100, 2) if tr is not None else None,
+                       "rel20": round((m20 - t20) * 100, 2) if m20 is not None and t20 is not None else None,
+                       "idx": c[-1], "chg": round(c[-1] - c[-2], 2), "val": S["v"][-1], "pe": S["pe"][-1], "pez": pez,
+                       "up": up, "dn": dn, "fl": fl, "members": rows,
+                       "chip": {k: round(v, 1) for k, v in ch.items()} if ch["n"] else None,
+                       "mg": {k: round(v) for k, v in mg.items()} if mg["n"] else None})
+    groups.sort(key=lambda x: -x["pct"])
+    ti = tx.get("d", []).index(ld) if ld in tx.get("d", []) else -1
+    out = {"date": ld, "days": len(days), "first": days[0], "updated": NOW.strftime("%Y-%m-%d %H:%M"),
+           "taiex": {"pct": round((tx["c"][ti] / tx["c"][ti - 1] - 1) * 100, 2)} if ti > 0 else None,
+           "otc": bool(lrec.get("otc")), "inst": bool(INST), "margin": bool(MG), "groups": groups, "log": log_lines[-40:]}
+    (OUT / "groups.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    keep = {g["id"] for g in groups}
+    for p in (OUT / "g").glob("*.json"):
+        if p.stem not in keep:
+            p.unlink()
+    log(f"族群完成：{len(groups)} 個族群")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
