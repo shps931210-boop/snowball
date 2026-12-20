@@ -415,6 +415,16 @@ input:focus,select:focus{border-color:var(--blue2);box-shadow:0 0 0 3px color-mi
 .hrh b{font-size:15px}
 footer{font-size:12.5px;line-height:1.7}
 .toast{border-radius:10px}
+.learn p{line-height:1.7;margin:0 0 10px}.learn h4{margin:18px 0 8px;font-size:15px}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 10px}
+.lgrid>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px;border-radius:12px;border:1px solid}
+.lgrid b{width:100%;font-size:15px}.lgrid small{width:100%;color:var(--mut)}
+.lgrid span{padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px}
+.lgood{border-color:var(--up)!important;background:color-mix(in srgb,var(--up) 7%,transparent)}.lgood b,.lgood span{color:var(--up)}.lgood span{background:color-mix(in srgb,var(--up) 12%,transparent)}
+.lbad{border-color:var(--dn)!important;background:color-mix(in srgb,var(--dn) 7%,transparent)}.lbad b,.lbad span{color:var(--dn)}.lbad span{background:color-mix(in srgb,var(--dn) 12%,transparent)}
+.ltbl{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px}
+.ltbl li{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--line) 35%,transparent);line-height:1.6}
+.ltbl li span{font-weight:700;font-family:Inter,sans-serif}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -568,7 +578,7 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <header><div class="bar">
 <h1>Snowball <span>投資研究站</span></h1>
 <button class="ghost navedit" id="navEdit" title="修改分頁名稱與順序" aria-label="修改分頁名稱與順序">✎ 分頁設定</button>
-<nav><a href="#home" data-n="home">首頁</a><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a><a href="#groups" data-n="groups">族群</a></nav>
+<nav><a href="#home" data-n="home">首頁</a><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a><a href="#groups" data-n="groups">族群</a><a href="#learn" data-n="learn">小博士</a></nav>
 </div></header>
 
 <main>
@@ -747,6 +757,45 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <p class="note" id="mListNote"></p>
 </div>
 </div>
+</div>
+</section>
+<section data-v="learn">
+<div class="panel learn">
+<h3>動能方向</h3>
+<p>以近四季 EPS 和前四季比較，「動能方向」共分為六種：</p>
+<div class="lgrid"><div class="lgood"><b>可以研究</b><span>獲利擴大</span><span>虧損縮小</span><span>由虧轉盈</span><small>表示公司營運成長</small></div>
+<div class="lbad"><b>建議先避開</b><span>獲利下修</span><span>虧損擴大</span><span>由盈轉虧</span><small>表示公司營運走下坡</small></div></div>
+<p class="note">自選股的「獲利動能」欄就是用這套分類。</p>
+</div>
+<div class="panel learn">
+<h3>本益比位階</h3>
+<p class="note">本益比位階＝（目前本益比 − 平均）÷ 標準差，代表現在離平均有幾個標準差。</p>
+<h4>使用方式一：判斷大盤多空</h4>
+<ul class="ltbl">
+<li><span style="color:var(--b5)">&gt; 1.0</span>大盤昂貴，留意風險（溫度計：過熱）</li>
+<li><span style="color:var(--b4)">0.5 ～ 1.0</span>大盤偏貴（微熱）</li>
+<li><span style="color:var(--b3)">−0.5 ～ 0.5</span>大盤合理（正常）</li>
+<li><span style="color:var(--b2)">−1.0 ～ −0.5</span>大盤低估（低溫）</li>
+<li><span style="color:var(--b1)">&lt; −1.0</span>大盤便宜，留意機會（過冷）</li>
+</ul>
+<p class="note">留意事項：目前是使用證交所的數據，用過去四季獲利與月收盤價計算。</p>
+<h4>使用方式二：判斷個股價位</h4>
+<p><b>原有個股本益比位階判斷</b></p>
+<ul class="ltbl">
+<li><span>&gt; 0.5／1.5</span>偏貴／昂貴</li>
+<li><span>−0.5 ～ 0.5</span>合理</li>
+<li><span>&lt; −0.5／−1.5</span>低估／便宜</li>
+</ul>
+<p><b>實戰經驗</b></p>
+<ul class="ltbl">
+<li><span>&gt; 3</span>賣出</li>
+<li><span>&gt; 2</span>不買</li>
+<li><span>1 ～ 2</span>搭配大盤：個股 &gt; 大盤 → 相對貴，不買；個股 &lt; 大盤 → 相對便宜，找買點</li>
+<li><span>&lt; 1</span>找買點</li>
+<li><span>&lt; 0</span>留意價值低估</li>
+</ul>
+<h4>使用方式三：判斷持股水位</h4>
+<p class="note">每個月檢視一次持股水位，持股水位可依照自己風險偏好設定，以上數值供參考。</p>
 </div>
 </section>
 <section data-v="groups">

@@ -950,7 +950,7 @@ $('gList').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.g
 let gkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===gkW||!w)return;gkW=w;if(GR&&GS.sel&&$('gK').closest('section').classList.contains('on')){const g=GR.groups.find(x=>x.id===GS.sel);if(g)drawGK(g)}}).observe($('gKP'));
 
 /* ---------- 分頁 ---------- */
-function route(){const v=['home','stock','signal','portfolio','watchlist','market','groups'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+function route(){const v=['home','stock','signal','portfolio','watchlist','market','groups','learn'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket();if(v==='home')renderHome();if(v==='groups')renderGroups()}
 addEventListener('hashchange',route);route();
