@@ -516,14 +516,20 @@ function wCalc(s,c){
  const R=sigCalc(s,c),P=s.price,n=R.n,pc=P.c[n-2],ch=R.last-pc,chp=ch/pc,a=R.a,Y=new Date().getFullYear(),p=s.per||{};
  const yr=y=>a?.rows.find(r=>r.y===y);const y0=yr(Y-1),y1=yr(Y),y2=yr(Y+1);
  const g=(x,b,k)=>x&&b&&b[k]>0?x[k]/b[k]-1:null;
- let mom=null;if(s.eps&&s.eps.length>=8){const ev=s.eps.map(x=>x[1]),t4=ev.slice(-4).reduce((x,y)=>x+y,0),p4=ev.slice(-8,-4).reduce((x,y)=>x+y,0);if(p4>0)mom=t4/p4-1}
+ let mom=null,md=null;if(s.eps&&s.eps.length>=8){const ev=s.eps.map(x=>x[1]),t4=ev.slice(-4).reduce((x,y)=>x+y,0),p4=ev.slice(-8,-4).reduce((x,y)=>x+y,0);if(p4>0)mom=t4/p4-1;md=momDir(t4,p4)}
  let ach=null,hi=false,am=null;
  if(s.rev&&s.rev.length>=13&&a){const [k,v]=s.rev.at(-1),py=Object.fromEntries(s.rev)[(+k.slice(0,4)-1)+k.slice(4)];if(py)ach=v/(py*(1+a.gR))*100;am=+k.slice(5);hi=v>=Math.max(...s.rev.map(x=>x[1]))}
- return{c,s,R,ch,chp,pez:peZone(p,s.etf),yl:s.etf?(s.etfDiv?s.etfDiv/R.last*100:null):p.yield,mom,
+ return{c,s,R,ch,chp,pez:peZone(p,s.etf),yl:s.etf?(s.etfDiv?s.etfDiv/R.last*100:null):p.yield,mom,md,
   eE:[g(y1,y0,'eps'),g(y2,y1,'eps')],eR:[g(y1,y0,'rev'),g(y2,y1,'rev')],ach,am,hi,d:P.d[n-1],
   k:[P.o[n-1],P.h[n-1],P.l[n-1],R.last,pc]}
 }
-const W_KEYS={rank:r=>-r.R.score,px:r=>r.R.last,chg:r=>r.chp,score:r=>r.R.score,pez:r=>r.pez.z,yld:r=>r.yl,mom:r=>r.mom,ach:r=>r.ach};
+// 動能方向（近四季 EPS 合計 vs 前四季）：前三種營運成長可以研究，後三種營運走下坡建議先避開
+function momDir(t4,p4){if(t4===0&&p4===0)return null;
+ if(p4>0&&t4>0)return t4>=p4?{t:'獲利擴大',g:1,v:t4/p4-1}:{t:'獲利下修',g:0,v:t4/p4-1};
+ if(p4<0&&t4<0)return t4>=p4?{t:'虧損縮小',g:1,v:(t4-p4)/-p4}:{t:'虧損擴大',g:0,v:(t4-p4)/-p4};
+ if(p4<=0&&t4>0)return{t:'由虧轉盈',g:1,v:null};return{t:'由盈轉虧',g:0,v:null}}
+const momKey=r=>!r.md?null:r.md.v==null?(r.md.g?99:-99):r.md.v;
+const W_KEYS={rank:r=>-r.R.score,px:r=>r.R.last,chg:r=>r.chp,score:r=>r.R.score,pez:r=>r.pez.z,yld:r=>r.yl,mom:momKey,ach:r=>r.ach};
 const W_COLS=[['rank','排名'],[null,'股票名稱'],['px','股價'],['chg','漲跌幅'],['score','總分'],['pez','本益比<br>位階'],['yld','殖利率<br>(%)'],['mom','獲利動能(%)'],[null,'推估EPS<br>(今年/明年)'],[null,'推估營收<br>(今年/明年)'],['ach','月營收<br>達成率(%)'],[null,'產業'],[null,'']];
 async function renderWL(){
  const box=$('wList');if(!box)return;
@@ -553,7 +559,7 @@ async function renderWL(){
   const act=`<td class="wa">${cust?`<button data-up="${esc(r.c)}" ${i===0?'disabled':''} aria-label="往上移">↑</button><button data-dn="${esc(r.c)}" ${i===list.length-1?'disabled':''} aria-label="往下移">↓</button>`:''}<button data-wpick="${esc(r.c)}" class="wpk" title="加到其他組合" aria-label="${esc(r.c)} 加到其他組合">★</button><button data-rm="${esc(r.c)}" aria-label="移除 ${esc(r.c)}">✕</button></td>`;
   if(!r.s){const pend=prefs.pending?.[r.c];return`<tr class="wna"><td class="wr">—</td><td class="wn"><div><b>${esc(nm[r.c]?.name||SEED_NAMES[r.c]||r.c)}</b><span>${esc(r.c)}</span></div></td><td colspan="10" class="wmiss">${pend?'資料抓取中，大約 5–10 分鐘後出現':`還沒有資料（下次盤後更新會抓） <button class="pri" data-add="${esc(r.c)}">加入追蹤</button>`}</td>${act}</tr>`}
   const R=r.R,lim=r.chp>=.095?'lu':r.chp<=-.095?'ld':'',pz=r.pez;
-  const mom=r.mom==null?'<span class="wbx na">—</span>':`<span class="wbx ${r.mom>=0?'u':'d'}">${r.mom>=0?'獲利擴大':'獲利衰退'} ${fmt(Math.abs(r.mom*100),1)}</span>`;
+  const mom=!r.md?'<span class="wbx na">—</span>':`<span class="wbx ${r.md.g?'u':'d'}" title="${r.md.g?'營運成長，可以研究':'營運走下坡，建議先避開'}（近四季 EPS 比前四季）">${r.md.t}${r.md.v!=null?' '+fmt(Math.abs(r.md.v*100),1):''}</span>`;
   const ach=r.ach==null?'<span class="wbx na">—</span>':`${r.hi?'<em class="whi">↑ 月營收創新高</em>':''}<span class="wbx ${r.ach>=105?'u':r.ach<95?'d':'n'}" title="${r.am} 月營收 ÷ 推估值（去年同月 × 推估成長率）">${r.ach>=105?'優於預期':r.ach<95?'低於預期':'符合預期'} ${fmt(r.ach)}</span>`;
   return`<tr class="wrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
   <td class="wr num">${r.rank}</td>
