@@ -6,7 +6,7 @@
 <title>Snowball 個人投資研究站</title>
 <meta name="description" content="個人用的台股研究網站：個股研究、買賣訊號評分、投資組合。資料每天盤後從 FinMind 自動更新。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f4f6fb,#070a13);--ink:light-dark(#0b0f1c,#e8ecf8);--mut:light-dark(#5a6275,#9aa3b8);
@@ -482,6 +482,8 @@ footer{font-size:12.5px;line-height:1.7}
 #gK{height:460px;touch-action:none}
 @media(max-width:600px){#gK{height:380px}}
 .gcg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
+#gSum .gcg{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:700px){#gSum .gcg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gcg b .whex{width:26px;height:30px;vertical-align:middle;margin-inline-end:6px}.gcg b .whex b{font-size:11px;display:inline;margin:0;color:#fff}.gcg small{font-size:11px}
 @media(max-width:600px){.gcg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .gcg div{font-size:12px;color:var(--mut)}
 .gcg b{display:block;margin-top:3px;font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -494,7 +496,69 @@ footer{font-size:12.5px;line-height:1.7}
 .gempty{padding:40px 16px;text-align:center;color:var(--mut)}
 @media(max-width:600px){.grw,.ghead{grid-template-columns:minmax(0,1fr) 32px 64px 70px 60px;gap:4px;padding-inline:10px}.grw>span{font-size:13px}.gz{font-size:11px;padding:2px 3px}.gnm b{white-space:normal;font-size:14px;line-height:1.3}.grw .whex{width:26px;height:30px}.grw .whex b{font-size:11px}.gmt{font-size:13px}.gmt th,.gmt td{padding:7px 5px}}
 .gstats b small{white-space:nowrap}
+.gstats b small.blk{display:block;width:100%;margin-top:-2px}.gstats b{flex-wrap:wrap}
+#gSum .gcg b{font-size:16px;white-space:nowrap}
 </style>
+<style>
+/* ===== 整體精修（所有風格共用） ===== */
+.panel{transition:border-color .15s}
+.panel>h3,.panel h3{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.panel h3 small.q{font-size:12.5px}
+th{text-transform:none}
+.up,.dn{font-feature-settings:"tnum" 1}
+:focus-visible{outline:2px solid var(--blue2);outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--blue2) 30%,transparent)}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mut) 40%,transparent) transparent}
+.gtop{background:linear-gradient(180deg,color-mix(in srgb,var(--blue2) 6%,var(--card)),var(--card) 70%)}
+.gstats>div{padding-inline-start:12px;border-inline-start:2px solid var(--line)}
+.gtt .gsub{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.gsrow{display:flex;gap:8px;align-items:center;padding:14px 14px 4px}
+.gsrow .gsearch{padding:0;flex:1}
+.gsrow button{min-height:42px;width:42px;padding:0;font-size:18px;flex:none}
+/* 外觀風格選擇 */
+.looks{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.looks button{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;font-size:14px}
+.looks button i{width:22px;height:22px;border-radius:6px;border:1px solid rgba(127,127,127,.35);flex:none}
+.looks button.on{border-color:var(--blue2);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue2) 30%,transparent);color:var(--ink)}
+
+/* ===== 風格：深藍終端（參考專業看盤軟體） ===== */
+:root[data-look=navy]{color-scheme:dark;--bg:#081222;--card:#0f1d33;--zone:#132643;--ink:#e6edf9;--mut:#8b9cb9;--line:#1c2f4f;
+ --blue:#2b6cf0;--blue2:#4c8dff;--blue3:#9cc0ff;--navy:#060e1b;--gold:#d6a943;--up:#ff4d5e;--dn:#22c98a;--shc:rgba(0,0,0,.45)}
+:root[data-look=navy] body{background:radial-gradient(1200px 500px at 70% -10%,#0f2546 0,transparent 60%),var(--bg)}
+:root[data-look=navy] .panel{background:linear-gradient(180deg,#10203a,#0d1a2f);border-color:#1b2e4e;box-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.25)}
+:root[data-look=navy] th,:root[data-look=navy] .hrh{background:#0c1a30}
+:root[data-look=navy] .tools button.on,:root[data-look=navy] .kc .kt button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+:root[data-look=navy] input,:root[data-look=navy] select,:root[data-look=navy] .tools button:not(.on),:root[data-look=navy] .kc .kt button:not(.on),:root[data-look=navy] .gsrow button,:root[data-look=navy] .gmem .gmh button,:root[data-look=navy] .gmore,:root[data-look=navy] .looks button{background:#0b1830;border-color:#22385c;color:var(--ink)}
+:root[data-look=navy] .grw.sel{background:linear-gradient(90deg,rgba(76,141,255,.22),rgba(76,141,255,.06))}
+:root[data-look=navy] .gmem,:root[data-look=navy] .gmt{background:#0b1729}
+
+/* ===== 風格：石墨金（深灰＋香檳金，沉穩） ===== */
+:root[data-look=graphite]{color-scheme:dark;--bg:#0d0e11;--card:#15171b;--zone:#1b1e23;--ink:#ecebe7;--mut:#9b9a94;--line:#26292f;
+ --blue:#b88a2e;--blue2:#d9b15c;--blue3:#ecd39a;--navy:#0a0b0d;--gold:#d9b15c;--up:#ef5b5b;--dn:#3fbf7f;--shc:rgba(0,0,0,.5)}
+:root[data-look=graphite] header{background:#0a0b0d;box-shadow:0 1px 0 #1d1f24}
+:root[data-look=graphite] header::after{background:linear-gradient(90deg,transparent,#d9b15c 50%,transparent)}
+:root[data-look=graphite] .panel{border-color:#24272d;box-shadow:none}
+:root[data-look=graphite] .bar h1::before{background:radial-gradient(circle at 34% 32%,#15171b 0 3px,transparent 4px),linear-gradient(140deg,#f0d38f,#c79a3f 60%,#8a6420)}
+:root[data-look=graphite] button.pri{background:#c79a3f;border-color:#c79a3f;color:#111;box-shadow:none}
+:root[data-look=graphite] .tools button.on,:root[data-look=graphite] .kc .kt button.on,:root[data-look=graphite] .chips button.on{background:#d9b15c;border-color:#d9b15c;color:#111}
+:root[data-look=graphite] input,:root[data-look=graphite] select,:root[data-look=graphite] .tools button:not(.on),:root[data-look=graphite] .kc .kt button:not(.on),:root[data-look=graphite] .gsrow button,:root[data-look=graphite] .gmem .gmh button,:root[data-look=graphite] .gmore,:root[data-look=graphite] .looks button{background:#111317;border-color:#2b2e35;color:var(--ink)}
+:root[data-look=graphite] .grw.sel{background:rgba(217,177,92,.1);box-shadow:inset 3px 0 0 #d9b15c}
+
+/* ===== 風格：紙本（米白＋墨藍，像財經報紙） ===== */
+:root[data-look=paper]{color-scheme:light;--bg:#f5f2ea;--card:#fffdf8;--zone:#f1ece0;--ink:#1d2433;--mut:#6b6b66;--line:#e3dccb;
+ --blue:#1c3d6e;--blue2:#1c3d6e;--blue3:#14294a;--navy:#14213a;--gold:#b0812a;--up:#c0262d;--dn:#16794a;--shc:rgba(60,45,10,.06)}
+:root[data-look=paper] body{font-family:Inter,"Noto Sans TC",system-ui,sans-serif}
+:root[data-look=paper] h1,:root[data-look=paper] h2,:root[data-look=paper] .panel h3,:root[data-look=paper] .gtt h2{font-family:"Noto Serif TC","Songti TC",Georgia,serif;font-weight:700}
+:root[data-look=paper] .panel{border-radius:4px;box-shadow:none;border-color:#e0d8c4}
+:root[data-look=paper] .panel>h3{border-bottom:2px solid var(--ink)}
+:root[data-look=paper] header{background:#14213a}
+:root[data-look=paper] th,:root[data-look=paper] .hrh{background:#f3eee2}
+:root[data-look=paper] input,:root[data-look=paper] select,:root[data-look=paper] button{border-radius:4px}
+:root[data-look=paper] .whex{filter:saturate(.85)}
+</style>
+<script>/* 外觀風格：網址 ?look=navy 可預覽，平常用分頁設定裡選的 */
+(()=>{let l=new URLSearchParams(location.search).get('look');try{if(!l)l=(JSON.parse(localStorage.getItem('sb.prefs')||'{}')||{}).look}catch(e){}
+if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 </head>
 <body>
 <header><div class="bar">
@@ -684,7 +748,7 @@ footer{font-size:12.5px;line-height:1.7}
 <section data-v="groups">
 <div class="ggrid">
 <div class="panel glist">
-<div class="gsearch"><input id="gQ" type="search" placeholder="搜尋族群或股票代號／名稱" autocomplete="off" aria-label="搜尋族群或股票"></div>
+<div class="gsrow"><div class="gsearch"><input id="gQ" type="search" placeholder="搜尋族群或股票代號／名稱" autocomplete="off" aria-label="搜尋族群或股票"></div><button id="gReload" type="button" class="ghost" title="重新讀取最新資料" aria-label="重新讀取最新資料">↻</button></div>
 <div class="mtabs gtabs" id="gTabs" role="tablist"></div>
 <div class="ghead" id="gHead"></div>
 <div id="gList"><p class="note" style="padding:16px">族群資料讀取中…</p></div>

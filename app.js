@@ -856,10 +856,10 @@ const scColor=s=>VERD.find(v=>s>=v[0])[2];
 const gHex=(s,t)=>s==null?'<span class="gna">—</span>':`<span class="whex" style="--sc:${scColor(s)}" title="${esc(t||'總分')}"><b class="num">${Math.round(s)}</b></span>`;
 // 族群的平均總分、今年獲利提升（只算有追蹤的成分股）
 function gExtra(g){const S=grScore||{},rs=g.members.map(m=>S[m[0]]).filter(Boolean);
- const sc=rs.length?rs.reduce((a,r)=>a+r.R.score,0)/rs.length:null,ee=rs.map(r=>r.eE[0]).filter(x=>x!=null);
- return{sc,ns:rs.length,ee:ee.length?ee.reduce((a,b)=>a+b,0)/ee.length*100:null,ne:ee.length}}
+ const sc=rs.length?rs.reduce((a,r)=>a+r.R.score,0)/rs.length:null,ee=rs.map(r=>r.eE[0]).filter(x=>x!=null),e2=rs.map(r=>r.eE[1]).filter(x=>x!=null),av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length*100:null;
+ return{sc,ns:rs.length,ee:av(ee),ne:ee.length,ee2:av(e2),ne2:e2.length}}
 const G_COLS=[['name','分類名稱'],['sc','平均<br>總分'],['pct','漲跌幅'],['pez','本益比<br>位階'],['rel','相對<br>大盤']];
-function gVal(g,k){if(k==='sc')return g.x.sc;if(k==='name')return g.name;return g[k]}
+function gVal(g,k){if(k==='sc')return g.x.sc;if(k==='ee')return g.x.ee;if(k==='name')return g.name;return g[k]}
 function gFiltered(){const q=GS.q.trim();let L=GR.groups.filter(g=>GS.tab==='全部'||g.tab===GS.tab);GS.hit=null;
  if(q){const byName=L.filter(g=>g.name.includes(q));if(byName.length)L=byName;else{const m=L.filter(g=>g.members.some(x=>x[0]===q||x[1].includes(q)));if(m.length){L=m;GS.hit=q}else L=[]}}
  const k=GS.sort,d=GS.dir;return L.slice().sort((a,b)=>{const x=gVal(a,k),y=gVal(b,k);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return-1;return(k==='name'?x.localeCompare(y,'zh-Hant'):x-y)*d})}
@@ -879,20 +879,21 @@ function renderGList(){const L=gFiltered(),cnt=t=>GR.groups.filter(g=>t==='全�
  $('gList').innerHTML=L.map(g=>`<div class="grw${g.id===GS.sel?' sel':''}" data-g="${esc(g.id)}" tabindex="0" role="button" aria-expanded="${g.id===GS.sel&&GS.open}"><div class="gnm"><b>${esc(g.name)}</b><small>${g.tab}・${g.n} 檔</small></div><span>${gHex(g.x.sc,g.x.ns?`${g.x.ns} 檔有追蹤`:'')}</span><span>${gArrow(g.pct)}</span><span>${gZ(g.pez)}</span><span>${gArrow(g.rel)}</span></div>${g.id===GS.sel&&GS.open?gMembers(g):''}`).join('')}
 function rankOf(k,asc){const v=GR.groups.map(g=>gVal(g,k)).filter(x=>x!=null);return g=>{const x=gVal(g,k);if(x==null)return null;return{r:1+v.filter(y=>asc?y<x:y>x).length,N:v.length}}}
 async function renderGDet(){const g=GR.groups.find(x=>x.id===GS.sel);if(!g)return;const X=g.x,T=GR.taiex;
- $('gTop').innerHTML=`<div class="gtt"><h2>${esc(g.name)}</h2><span class="gbig ${cls(g.pct)}">${g.pct>0?'▲':g.pct<0?'▼':''}${fmt(Math.abs(g.pct),2)}%</span><small>族群指數 ${fmt(g.idx,2)}　<span class="${cls(g.chg)}">${g.chg>0?'+':''}${fmt(g.chg,2)}</span>・${(GR.date||'').replaceAll('-','/')} 收盤</small></div>
- <div class="gstats"><div>月漲幅<small>（近 20 日）</small><b>${gArrow(g.m20)}</b></div><div>相對大盤<b>${gArrow(g.rel)}<small>大盤 ${T?gArrow(T.pct):'—'}</small></b></div>
+ const avg=g.members.length?g.members.reduce((s,m)=>s+m[3],0)/g.members.length:null;
+ $('gTop').innerHTML=`<div class="gtt"><h2>${esc(g.name)}</h2><span class="gbig ${cls(g.pct)}">${g.pct>0?'▲':g.pct<0?'▼':''}${fmt(Math.abs(g.pct),2)}%</span><span class="gsub"><span>族群指數 <b style="color:var(--ink)">${fmt(g.idx,2)}</b> <span class="${cls(g.chg)}">${g.chg>0?'+':''}${fmt(g.chg,2)}</span></span><span>成分股平均 ${gArrow(avg)}・${g.nq} 檔</span><span>${(GR.date||'').replaceAll('-','/')} 收盤</span></span></div>
+ <div class="gstats"><div>月漲幅<small>（近 20 日）</small><b>${gArrow(g.m20)}</b></div><div>相對大盤<b>${gArrow(g.rel)}<small class="blk">大盤 ${T?gArrow(T.pct):'—'}</small></b></div>
  <div>平均總分<b>${gHex(X.sc)}${X.sc!=null?`${fmt(X.sc,1)}<small>/${X.ns} 檔</small>`:'<small>成分股都沒追蹤</small>'}</b></div><div>本益比位階<b>${gZ(g.pez)}${g.pe?`<small>${fmt(g.pe,1)} 倍</small>`:''}</b></div>
- <div>今年獲利提升<b>${X.ee!=null?`<span class="${cls(X.ee)}">${fmt(X.ee,1)}%</span><small>/${X.ne} 檔</small>`:'<span class="gna">—</span>'}</b></div><div>成交金額<b>${fmt(g.val,1)}<small>億</small></b></div><div>成分檔數<b>${g.n}</b></div></div>`;
+ <div>今年獲利提升<b>${X.ee!=null?`<span class="${cls(X.ee)}">${fmt(X.ee,1)}%</span><small>/${X.ne} 檔</small>`:'<span class="gna">—</span>'}</b></div><div>明年獲利提升<b>${X.ee2!=null?`<span class="${cls(X.ee2)}">${fmt(X.ee2,1)}%</span><small>/${X.ne2} 檔</small>`:'<span class="gna">—</span>'}</b></div><div>成交金額<b>${fmt(g.val,1)}<small>億</small></b></div><div>成分檔數<b>${g.n}</b></div></div>`;
  const ms=g.members,best=ms[0],worst=ms.at(-1);
  $('gSum').innerHTML=`<h3>成分股彙總</h3><div class="gcg"><div>漲跌家數<b><span class="up">漲 ${g.up}</span>・<span class="dn">跌 ${g.dn}</span>・平 ${g.fl}</b></div>
- <div>相對族群最強<b>${best?`${esc(best[1])} ${gArrow(best[3]-g.pct)}`:'—'}</b></div><div>相對族群最弱<b>${worst?`${esc(worst[1])} ${gArrow(worst[3]-g.pct)}`:'—'}</b></div></div>`;
+ <div>平均總分<small>（族群相對刻度：${(()=>{const r=rankOf('sc',false)(g);return r?(r.r<=r.N/3?'前 1/3':r.r<=r.N*2/3?'中段':'後 1/3'):'—'})()}）</small><b>${gHex(X.sc)}${X.sc!=null?fmt(X.sc,1):'<span class="gna">成分股都沒追蹤</span>'}</b></div><div>相對族群最強<b>${best?`${esc(best[1])} ${gArrow(best[3]-g.pct)}`:'—'}</b></div><div>相對族群最弱<b>${worst?`${esc(worst[1])} ${gArrow(worst[3]-g.pct)}`:'—'}</b></div></div>`;
  const C=g.chip,M=g.mg,sv=v=>v==null?'—':`<span class="${cls(v)}">${v>0?'+':''}${fmt(v)}</span>`;
  $('gChip').innerHTML=`<h3>族群籌碼 <small class="q">${(GR.date||'').replaceAll('-','/')}・三大法人買賣超（百萬元）／資券（張）</small></h3>`+(C||M?`<div class="gcg">
  <div>外資買賣超<b>${C?sv(C.f):'—'}</b></div><div>投信買賣超<b>${C?sv(C.t):'—'}</b></div><div>自營商買賣超<b>${C?sv(C.de):'—'}</b></div>
  <div>三大法人合計<b>${C?sv(C.tot):'—'}</b></div><div>融資餘額<b>${M?fmt(M.mr):'—'}</b></div><div>融資增減<b>${M?sv(M.mr-M.mr0):'—'}</b></div>
  <div>融券餘額<b>${M?fmt(M.sh):'—'}</b></div><div>融券增減<b>${M?sv(M.sh-M.sh0):'—'}</b></div><div>券資比<b>${M&&M.mr?fmt(M.sh/M.mr*100,2)+'%':'—'}</b></div></div>
  <p class="note" style="margin:12px 0 0">法人買賣超是把每檔的買賣超張數乘上當天收盤價換成金額再加總${C?`（${C.n} 檔有資料）`:''}。${M?'':'資券資料晚上 9 點半後更新。'}${C?'':'法人資料下午 5 點半後更新。'}</p>`:`<p class="note">法人與資券資料下次盤後更新後出現（法人約 17:40、資券約 21:30）。</p>`);
- const rk=[['本益比位階','pez',true,v=>gZ(v)],['漲跌幅','pct',false,v=>gArrow(v)],['相對大盤','rel',false,v=>gArrow(v)],['月漲幅','m20',false,v=>gArrow(v)],['成交金額','val',false,v=>fmt(v,1)+' 億'],['平均總分','sc',false,v=>fmt(v,1)]];
+ const rk=[['本益比位階','pez',true,v=>gZ(v)],['漲跌幅','pct',false,v=>gArrow(v)],['相對大盤','rel',false,v=>gArrow(v)],['月漲幅','m20',false,v=>gArrow(v)],['今年獲利提升','ee',false,v=>`<span class="${cls(v)}">${fmt(v,1)}%</span>`],['成交金額','val',false,v=>fmt(v,1)+' 億'],['平均總分','sc',false,v=>fmt(v,1)]];
  $('gRank').innerHTML=`<h3>族群排名 <small class="q">各指標在所有族群中的名次（本益比位階越便宜名次越前面）</small></h3>`+rk.map(([t,k,asc,f])=>{const r=rankOf(k,asc)(g),v=gVal(g,k);
   return`<div class="grk"><span>${t}</span><i><em style="width:${r?((r.N-r.r+1)/r.N*100).toFixed(1):0}%"></em></i><span>${r?`第 <b>${r.r}</b> / ${r.N}`:'—'}</span><span>${v==null?'<span class="gna">—</span>':f(v)}</span></div>`}).join('');
  drawGK(g)}
@@ -919,6 +920,7 @@ async function renderGroups(){
  renderGList();renderGDet();
  $('gFoot').innerHTML=`${(GR.date||'').replaceAll('-','/')} 收盤・上市${GR.otc?'＋上櫃':''}共 ${GR.groups.length} 個產業族群・總分只算有追蹤的股票（${INDEX.stocks.length} 檔）`;
  if(!grScore)grScores().then(()=>{GR.groups.forEach(g=>g.x=gExtra(g));if($('gList').closest('section').classList.contains('on')){renderGList();renderGDet()}})}
+$('gReload').onclick=()=>{GR=null;GS.gk={};GS.kid=null;grScore=null;homeRows=null;$('gList').innerHTML='<p class="note" style="padding:16px">重新讀取中…</p>';renderGroups()};
 $('gTabs').onclick=e=>{const b=e.target.closest('[data-gt]');if(!b)return;GS.tab=b.dataset.gt;renderGList()};
 $('gHead').onclick=e=>{const b=e.target.closest('[data-gs]');if(!b)return;const k=b.dataset.gs;if(GS.sort===k)GS.dir*=-1;else{GS.sort=k;GS.dir=k==='name'||k==='pez'?1:-1}renderGList()};
 let gqT;$('gQ').oninput=e=>{clearTimeout(gqT);gqT=setTimeout(()=>{GS.q=e.target.value;if(GR)renderGList()},200)};
@@ -943,15 +945,19 @@ const NAV_DEF=Object.fromEntries([...document.querySelectorAll('header nav a')].
 const navOrder=()=>{const k=Object.keys(NAV_DEF),o=(prefs.navOrder||[]).filter(x=>k.includes(x));return [...o,...k.filter(x=>!o.includes(x))]};
 function applyNav(){const n=prefs.navNames||{},nav=document.querySelector('header nav');navOrder().forEach(k=>{const a=nav.querySelector(`a[data-n="${k}"]`);if(a){a.textContent=(n[k]||'').trim()||NAV_DEF[k];nav.appendChild(a)}});setHH&&setHH()}
 let navDraft=null;
-function renderNavBox(){const n=prefs.navNames||{};if(!navDraft)navDraft=navOrder();const last=navDraft.length-1;$('navBox').innerHTML=`<b>分頁設定</b><p class="note" style="margin:0 0 10px">可以改名稱，也可以用 ↑ ↓ 調整分頁的前後順序。</p><div class="navl">${navDraft.map((k,i)=>`<div class="navr" data-k="${k}"><span class="navi num">${i+1}</span><label><small>${esc(NAV_DEF[k])}</small><input data-nav="${k}" maxlength="8" value="${esc(n[k]||'')}" placeholder="${esc(NAV_DEF[k])}"></label><button type="button" class="navmv" data-mv="-1" aria-label="往前移" ${i?'':'disabled'}>↑</button><button type="button" class="navmv" data-mv="1" aria-label="往後移" ${i<last?'':'disabled'}>↓</button></div>`).join('')}</div><div class="navb"><button class="pri" id="navSave">儲存</button><button id="navReset">恢復預設</button><button class="ghost" id="navCancel">取消</button></div><p class="note">名稱留白就用原本的名稱，最多 8 個字。按「儲存」後才會套用。</p>`}
+const LOOKS=[['std','標準','linear-gradient(135deg,#0c1a36 50%,#f3f5f8 50%)'],['navy','深藍終端','linear-gradient(135deg,#081222 50%,#4c8dff 50%)'],['graphite','石墨金','linear-gradient(135deg,#0d0e11 50%,#d9b15c 50%)'],['paper','紙本','linear-gradient(135deg,#14213a 50%,#f5f2ea 50%)']];
+const applyLook=()=>{const l=new URLSearchParams(location.search).get('look')||prefs.look||'std';if(l==='std')delete document.documentElement.dataset.look;else document.documentElement.dataset.look=l};
+const looksHTML=()=>`<b>外觀風格</b><div class="looks">${LOOKS.map(([k,t,bg])=>`<button type="button" data-look="${k}" class="${(prefs.look||'std')===k?'on':''}"><i style="background:${bg}"></i>${t}</button>`).join('')}</div>`;
+function renderNavBox(){const n=prefs.navNames||{};if(!navDraft)navDraft=navOrder();const last=navDraft.length-1;$('navBox').innerHTML=looksHTML()+`<b>分頁設定</b><p class="note" style="margin:0 0 10px">可以改名稱，也可以用 ↑ ↓ 調整分頁的前後順序。</p><div class="navl">${navDraft.map((k,i)=>`<div class="navr" data-k="${k}"><span class="navi num">${i+1}</span><label><small>${esc(NAV_DEF[k])}</small><input data-nav="${k}" maxlength="8" value="${esc(n[k]||'')}" placeholder="${esc(NAV_DEF[k])}"></label><button type="button" class="navmv" data-mv="-1" aria-label="往前移" ${i?'':'disabled'}>↑</button><button type="button" class="navmv" data-mv="1" aria-label="往後移" ${i<last?'':'disabled'}>↓</button></div>`).join('')}</div><div class="navb"><button class="pri" id="navSave">儲存</button><button id="navReset">恢復預設</button><button class="ghost" id="navCancel">取消</button></div><p class="note">名稱留白就用原本的名稱，最多 8 個字。按「儲存」後才會套用。</p>`}
 $('navEdit').onclick=()=>{const b=$('navBox');b.hidden=!b.hidden;if(!b.hidden){navDraft=null;renderNavBox();b.querySelector('input').focus()}};
-$('navBox').onclick=e=>{const id=e.target.id;const mv=e.target.closest('[data-mv]');
+$('navBox').onclick=e=>{const id=e.target.id;const lk=e.target.closest('[data-look]');if(lk){prefs.look=lk.dataset.look;savePrefs();if(new URLSearchParams(location.search).get('look'))history.replaceState(null,'',location.pathname+location.hash);applyLook();$('navBox').querySelectorAll('[data-look]').forEach(b=>b.classList.toggle('on',b===lk));route();toast('外觀已換成「'+LOOKS.find(x=>x[0]===prefs.look)[1]+'」');return}
+ const mv=e.target.closest('[data-mv]');
  if(mv){const box=$('navBox'),names={};box.querySelectorAll('[data-nav]').forEach(x=>names[x.dataset.nav]=x.value);const k=mv.closest('.navr').dataset.k,i=navDraft.indexOf(k),t=i+(+mv.dataset.mv);if(t>=0&&t<navDraft.length){[navDraft[i],navDraft[t]]=[navDraft[t],navDraft[i]];const keep=prefs.navNames;prefs.navNames=names;renderNavBox();prefs.navNames=keep;const b=box.querySelector(`.navr[data-k="${k}"] [data-mv="${mv.dataset.mv}"]`);(b&&!b.disabled?b:box.querySelector(`.navr[data-k="${k}"] input`)).focus()}return}
  if(id==='navCancel'){$('navBox').hidden=true;navDraft=null}
  if(id==='navReset'){prefs.navNames={};prefs.navOrder=[];navDraft=null;savePrefs();applyNav();renderNavBox();toast('分頁已恢復預設')}
  if(id==='navSave'){const n={};$('navBox').querySelectorAll('[data-nav]').forEach(i=>{const v=i.value.trim().slice(0,8);if(v)n[i.dataset.nav]=v});prefs.navNames=n;prefs.navOrder=navDraft||navOrder();navDraft=null;savePrefs();applyNav();route();$('navBox').hidden=true;toast('分頁已更新')}};
 $('navBox').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.nav)$('navSave').click();if(e.key==='Escape')$('navBox').hidden=true};
-function renderAll(){applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
+function renderAll(){applyLook();applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
 (async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(W()[0]||'2330');await showSignal('2330')}renderPort()})();
 const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');setHH();addEventListener('resize',setHH);
 applyNav();
