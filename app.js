@@ -153,9 +153,12 @@ function renderForecast(s){
  <b>限制</b>：這是用過去成長率外推的簡單模型，不是法人或公司財測，不會反映新產品、景氣反轉或匯率變化，越後面的年份誤差越大，只能當參考。`;
 }
 const svg=$('chart');
+function trendOf(c){const n=c.length;let sx=0,sy=0,sxx=0,sxy=0;for(let i=0;i<n;i++){sx+=i;sy+=c[i];sxx+=i*i;sxy+=i*c[i]}
+ const b=(n*sxy-sx*sy)/(n*sxx-sx*sx||1),a=(sy-b*sx)/n,f0=a,f1=a+b*(n-1),my=sy/n;let ss=0,sr=0;for(let i=0;i<n;i++){ss+=(c[i]-my)**2;sr+=(c[i]-a-b*i)**2}
+ const chg=f0>0?f1/f0-1:0,r2=ss?1-sr/ss:0;return{f0,f1,chg,r2,dir:chg>.05?1:chg<-.05?-1:0}}
 function draw(){
  const W=svg.clientWidth||600,H=svg.clientHeight||340;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
- if(!cur){svg.innerHTML='';return}
+ if(!cur){svg.innerHTML='';$('trendTag').textContent='';$('trendNote').textContent='';return}
  const P=cur.price,n=Math.min(range,P.c.length),c=P.c.slice(-n),v=P.v.slice(-n),ds=P.d.slice(-n);
  const a20=sma(P.c,20).slice(-n),a60=sma(P.c,60).slice(-n);
  const all=c.concat($('ma20').checked?a20.filter(x=>x):[],$('ma60').checked?a60.filter(x=>x):[]);
@@ -163,12 +166,18 @@ function draw(){
  const L=8,R=W-56,T=10,PH=H*.72,VT=H*.78,VH=H-VT-18;
  const X=i=>L+(R-L)*i/(n-1),Y=p=>T+(PH-T)*(1-(p-mn+pad)/(mx-mn+2*pad));
  const path=a=>a.map((p,i)=>p==null?'':(a[i-1]==null?'M':'L')+X(i).toFixed(1)+','+Y(p).toFixed(1)).join('');
+ // 趨勢判斷：對這段期間的收盤價做線性回歸，看回歸線從頭到尾的漲跌幅
+ const tr=trendOf(c),tcol=tr.dir>0?'var(--up)':tr.dir<0?'var(--dn)':'var(--mut)';
+ const trendSvg=`<line x1="${X(0)}" y1="${Y(tr.f0)}" x2="${X(n-1)}" y2="${Y(tr.f1)}" stroke="${tcol}" stroke-width="2.5" stroke-dasharray="8 5" opacity=".9"/>`;
+ const rl={22:'近 1 個月',66:'近 3 個月',130:'近 6 個月',250:'近 1 年'}[range]||'這段期間';
+ $('trendTag').className='trendtag '+(tr.dir>0?'t-up':tr.dir<0?'t-dn':'t-flat');$('trendTag').textContent=(tr.dir>0?'▲ 上升趨勢':tr.dir<0?'▼ 下跌趨勢':'▬ 持平趨勢')+(tr.dir&&tr.r2<.3?'（不明顯）':'');
+ $('trendNote').innerHTML=`${rl}趨勢線（虛線）從 ${fmt(tr.f0,pxd(tr.f0))} 到 ${fmt(tr.f1,pxd(tr.f1))}，變動 <b class="${cls(tr.chg)}">${pct(tr.chg)}</b>，貼合度 R² ${tr.r2.toFixed(2)}。判斷規則：對${rl}的每日收盤價畫一條最貼近的直線（線性回歸），直線漲幅超過 +5% 為上升、跌幅超過 −5% 為下跌、介於兩者之間為持平；R² 低於 0.3 代表價格來回震盪、趨勢不明顯。切換上方 1月／3月／6月／1年 會重新判斷。`;
  const vm=Math.max(...v),bw=Math.max(1,(R-L)/n*.7),col=c[n-1]>=c[0]?'var(--up)':'var(--dn)';
  let g='';for(let k=0;k<=4;k++){const p=mn-pad+(mx-mn+2*pad)*k/4,y=Y(p);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${R+6}" y="${y+4}" font-size="12" fill="var(--mut)">${fmt(p,p<100?1:0)}</text>`}
  const xs=[0,Math.floor(n/2),n-1].map(i=>`<text x="${Math.min(Math.max(X(i),L+20),R-20)}" y="${H-3}" font-size="12" fill="var(--mut)" text-anchor="middle">${esc(ds[i].slice(5))}</text>`).join('');
  const bars=v.map((x,i)=>`<rect x="${X(i)-bw/2}" y="${VT+VH*(1-x/vm)}" width="${bw}" height="${VH*x/vm}" fill="${i&&c[i]<c[i-1]?'var(--dn)':'var(--up)'}" opacity=".45"/>`).join('');
  svg.innerHTML=`<defs><linearGradient id="gf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+g+bars+`<path d="${path(c)}L${X(n-1)},${PH}L${X(0)},${PH}Z" fill="url(#gf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/>`+
- ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ ($('ma20').checked?`<path d="${path(a20)}" fill="none" stroke="#f0a400" stroke-width="1.5"/>`:'')+($('ma60').checked?`<path d="${path(a60)}" fill="none" stroke="var(--blue2)" stroke-width="1.5"/>`:'')+trendSvg+xs+`<line id="cx" y1="${T}" y2="${H-18}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.round((e.clientX-r.left-L)/(R-L)*(n-1));if(i<0||i>=n)return;const cx=svg.querySelector('#cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);
   $('tip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　量 ${fmt(v[i])} 張`+(a20[i]?`　<span style="color:#f0a400">MA20 ${fmt(a20[i],1)}</span>`:'')+(a60[i]?`　<span style="color:var(--blue2)">MA60 ${fmt(a60[i],1)}</span>`:'')};
 }

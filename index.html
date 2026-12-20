@@ -136,6 +136,12 @@ footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;col
 .fclg i.ln{height:3px;width:16px;border-radius:2px}
 .fclg i.dash{background:repeating-linear-gradient(90deg,var(--blue2) 0 5px,transparent 5px 8px)!important;opacity:.8}
 .fclg i.dot{background:repeating-linear-gradient(90deg,var(--blue2) 0 2px,transparent 2px 5px)!important;opacity:.6}
+.trendh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.trendtag{font-size:15px;font-weight:700;padding:3px 12px;border-radius:99px}
+.trendtag:empty{display:none}
+.t-up{background:color-mix(in srgb,var(--up) 14%,transparent);color:var(--up)}
+.t-dn{background:color-mix(in srgb,var(--dn) 14%,transparent);color:var(--dn)}
+.t-flat{background:var(--zone);color:var(--mut)}
 /* 易讀性調整 */
 :root{--mut:light-dark(#4a5264,#a9b2c6)}
 .note{font-size:14px;line-height:1.6}
@@ -206,11 +212,12 @@ svg text{font-size:12px}
 <div class="stats" id="fund"></div>
 <nav class="jump" aria-label="跳到區塊"><a href="#secTrend">走勢概況</a><a href="#kPanel">K 線</a><a href="#secRev">營收</a><a href="#secInst">法人籌碼</a></nav>
 <div class="glance" id="secTrend">
-<div class="panel"><h3>股價走勢</h3>
+<div class="panel"><h3 class="trendh">股價走勢 <span id="trendTag" class="trendtag"></span></h3>
 <div class="tools" id="rng"><button data-d="22">1月</button><button data-d="66">3月</button><button data-d="130" class="on">6月</button><button data-d="250">1年</button>
 <label><input type="checkbox" id="ma20" checked>MA20</label><label><input type="checkbox" id="ma60" checked>MA60</label></div>
 <svg id="chart" role="img" aria-label="股價走勢圖"></svg>
 <div id="tip">移動到圖上看每日收盤價</div>
+<p class="note" id="trendNote"></p>
 </div>
 <div class="panel"><h3>技術面摘要</h3><div class="tech" id="tech"></div></div>
 </div>
