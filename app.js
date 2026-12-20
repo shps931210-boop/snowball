@@ -66,7 +66,7 @@ async function showStock(code){
  code=findCode(code);if(!code)return;
  const s=await getStock(code);
  showAdd(s?null:code);
- if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');cur=null;draw();return}
+ if(!s){$('sName').innerHTML=esc(code)+'<small>不在追蹤清單</small>';['sPx','sChg','sDate'].forEach(i=>$(i).textContent='');['fund','rev','tech','inst'].forEach(i=>$(i).innerHTML='');$('fcPanel').hidden=true;cur=null;draw();return}
  cur=s;$('q').value=code;
  const c=s.price.c,n=c.length,last=c[n-1],prev=c[n-2],ch=last-prev;
  $('sName').innerHTML=esc(s.name)+'<small>'+esc(s.code)+'・'+esc(s.etf?'ETF':s.ind)+'</small>';
@@ -80,12 +80,44 @@ async function showStock(code){
  if(s.rev&&s.rev.length>=13){const m=s.rev,l=m.slice(-12),mx=Math.max(...l.map(x=>x[1]));const map=Object.fromEntries(m);
   $('rev').innerHTML=l.map(([k,v])=>{const py=map[(+k.slice(0,4)-1)+k.slice(4)];const yoy=py?v/py-1:null;return`<div><em class="${cls(yoy)}">${yoy==null?'':(yoy*100).toFixed(0)+'%'}</em><i style="height:${v/mx*100}%" title="${fmt(v,1)} 億"></i>${+k.slice(5)}月</div>`}).join('');
  }else $('rev').innerHTML='<p class="note">'+(s.etf?'ETF 沒有月營收資料。':'沒有月營收資料。')+'</p>';
+ renderForecast(s);
  const m20=sma(c,20)[n-1],m60=sma(c,60)[n-1],r=rsi(c),[k,d]=kd(s.price);
  const t=[['收盤 vs MA20',(last>m20?'站上':'跌破')+'（'+fmt(m20,1)+'）',last>m20],['收盤 vs MA60',(last>m60?'站上':'跌破')+'（'+fmt(m60,1)+'）',last>m60],['均線排列',m20>m60?'多頭（MA20 > MA60）':'空頭（MA20 < MA60）',m20>m60],['RSI(14)',fmt(r,1)+(r>70?' 過熱':r<30?' 超賣':' 中性'),r<70],['KD(9)','K '+fmt(k,1)+' / D '+fmt(d,1),k>d],['近 20 日漲跌',pct(last/c[n-21]-1),last>c[n-21]]];
  $('tech').innerHTML=t.map(([a,b,g])=>`<div><span>${a}</span><b class="${g?'up':'dn'}">${b}</b></div>`).join('');
  const inst=s.inst||[];
  $('inst').innerHTML='<thead><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead><tbody>'+(inst.length?inst.slice().reverse().map(o=>{const sum=o.f+o.t+o.de;return`<tr><td>${esc(o.d.slice(5))}</td>${[o.f,o.t,o.de,sum].map(v=>`<td class="${cls(v)}">${fmt(v)}</td>`).join('')}</tr>`}).join(''):'<tr><td colspan="5">無資料</td></tr>')+'</tbody>';
  renderWatch();draw();
+}
+/* 月營收推估：今年已公布的月份用實際值，其餘月份 = 去年同月 × (1 + 成長率)，保留季節性 */
+function revForecast(s){
+ if(s.etf||!s.rev||s.rev.length<24)return null;
+ const act={};for(const [k,v] of s.rev)act[k]=v;
+ const rv=s.rev.map(x=>x[1]),r12=rv.slice(-12).reduce((a,b)=>a+b,0),p12=rv.slice(-24,-12).reduce((a,b)=>a+b,0);
+ const g=p12>0?clamp(r12/p12-1,-.2,.35)*.7:.03,Y=+s.rev.at(-1)[0].slice(0,4),key=(y,m)=>y+'-'+String(m).padStart(2,'0');
+ const val={},est={};
+ for(let y=Y-1;y<=Y+2;y++)for(let m=1;m<=12;m++){const k=key(y,m);
+  if(act[k]!=null&&y>=Y-1){val[k]=act[k];est[k]=false}
+  else{const pv=val[key(y-1,m)];if(pv==null)continue;val[k]=pv*(1+g);est[k]=true}}
+ const years=[Y,Y+1,Y+2];
+ if(years.some(y=>[...Array(12)].some((_,i)=>val[key(y,i+1)]==null)))return null;
+ const tot=y=>[...Array(12)].reduce((a,_,i)=>a+(val[key(y,i+1)]??0),0);
+ return{g,years,val,est,key,tot,known:[...Array(12)].filter((_,i)=>!est[key(Y,i+1)]).length,prev:tot(Y-1)};
+}
+function renderForecast(s){
+ const f=revForecast(s),P=$('fcPanel');if(!f){P.hidden=true;return}P.hidden=false;
+ const {years:[y0,y1,y2],val,est,key,tot}=f;
+ $('fcLg').innerHTML=`<span><i style="background:var(--blue2)"></i>${y0} 實際</span><span><i style="background:repeating-linear-gradient(135deg,var(--blue2) 0 3px,color-mix(in srgb,var(--blue2) 45%,transparent) 3px 6px)"></i>${y0} 推估</span><span><i class="y1" style="background:color-mix(in srgb,var(--blue2) 55%,transparent)"></i>${y1}E</span><span><i style="background:color-mix(in srgb,var(--blue2) 28%,transparent)"></i>${y2}E</span>`;
+ const mx=Math.max(...[y0,y1,y2].flatMap(y=>[...Array(12)].map((_,i)=>val[key(y,i+1)])));
+ $('fc').innerHTML=[...Array(12)].map((_,i)=>{const m=i+1;return`<div><div class="g">${[y0,y1,y2].map((y,j)=>{const k=key(y,m),v=val[k],e=est[k];return`<i class="y${j}${e?' e':''}" style="height:${v/mx*100}%" title="${y} 年 ${m} 月${e?'（推估）':'（實際）'}：${fmt(v,1)} 億"></i>`}).join('')}</div>${m}月</div>`}).join('');
+ const t=[y0,y1,y2].map(tot);
+ $('fcSum').innerHTML=[y0,y1,y2].map((y,j)=>{const pv=j?t[j-1]:f.prev,yy=pv>0?t[j]/pv-1:null;return`<div><span>${y}${j?'E':''} 全年</span><b class="num">${fmt(t[j])}</b><span class="${cls(yy)}">${pct(yy)}</span></div>`}).join('');
+ const L=s.rev.at(-1)[0],r12=s.rev.slice(-12).reduce((a,x)=>a+x[1],0),p12=s.rev.slice(-24,-12).reduce((a,x)=>a+x[1],0);
+ $('fcNote').innerHTML=`<b>資料來源</b>：FinMind 的「台股月營收」資料（TaiwanStockMonthRevenue，原始資料來自公開資訊觀測站），每天自動更新；目前最新一筆是 ${esc(L)}。<br>
+ <b>計算邏輯</b><br>
+ 1. 成長率：近 12 個月營收合計 ${fmt(r12)} 億 ÷ 前 12 個月合計 ${fmt(p12)} 億 − 1 = ${pct(p12>0?r12/p12-1:null)}，限制在 −20% 到 +35% 之間，再打七折保守估計，得到 <b>${pct(f.g)}</b>。<br>
+ 2. ${y0} 年已公布的 ${f.known} 個月直接用實際值（實心柱）；還沒公布的月份 = ${y0-1} 年同月營收 × (1 + ${pct(f.g)})（斜線柱）。<br>
+ 3. ${y1} 年每個月 = ${y0} 年同月 × (1 + ${pct(f.g)})；${y2} 年再以 ${y1} 年同月同樣方式推算。用「同月」相乘，所以每年的淡旺季形狀會保留。<br>
+ <b>限制</b>：這是用過去成長率外推的簡單模型，不是法人或公司財測，不會反映新產品、景氣反轉或匯率變化，越後面的年份誤差越大，只能當參考。`;
 }
 const svg=$('chart');
 function draw(){
