@@ -93,18 +93,21 @@ function revCombo(rev){
  const rows=l.map(([k,v])=>{const y=k.slice(0,4),m=+k.slice(5),py=map[pk(k)];let a=0,b=0,ok=true;
   for(let i=1;i<=m;i++){const kk=y+'-'+String(i).padStart(2,'0'),c=map[kk],p=map[pk(kk)];if(c==null||p==null){ok=false;break}a+=c;b+=p}
   return{k,m,v,yoy:py?v/py-1:null,cum:ok&&b>0?a/b-1:null}});
- const W=600,H=250,L=44,R=W-44,T=28,B=H-24,n=rows.length,bw=(R-L)/n,X=i=>L+bw*(i+.5);
- const vmax=Math.max(...rows.map(r=>r.v))*1.1,Yv=v=>B-(B-T)*v/vmax;
+ // 上半部：年增率曲線；下半部：營收柱狀，兩區分開
+ const W=600,H=300,L=48,R=W-12,PT=22,PB=118,BT=150,B=H-24,n=rows.length,bw=(R-L)/n,X=i=>L+bw*(i+.5);
+ const vmax=Math.max(...rows.map(r=>r.v))*1.12,Yv=v=>B-(B-BT)*v/vmax;
  const ps=rows.flatMap(r=>[r.yoy,r.cum]).filter(x=>x!=null);let pmin=Math.min(0,...ps),pmax=Math.max(0,...ps);const pp=(pmax-pmin)*.12||.1;pmin-=pp;pmax+=pp;
- const Yp=p=>B-(B-T)*(p-pmin)/(pmax-pmin);
+ const Yp=p=>PB-(PB-PT)*(p-pmin)/(pmax-pmin);
  const line=(f,col)=>{let d='';rows.forEach((r,i)=>{const p=r[f];if(p==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+','+Yp(p).toFixed(1)});
   return`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`+rows.map((r,i)=>r[f]==null?'':`<circle cx="${X(i)}" cy="${Yp(r[f])}" r="3.2" fill="var(--card)" stroke="${col}" stroke-width="2"><title>${r.k} ${f==='yoy'?'單月年增率':'累計年增率'} ${pct(r[f])}</title></circle>`).join('')};
- let g='';for(let t=0;t<=4;t++){const v=vmax*t/4,y=Yv(v);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" font-size="11" fill="var(--mut)" text-anchor="end">${fmt(v,v&&v<10?1:0)}</text>`;
-  const p=pmin+(pmax-pmin)*t/4;g+=`<text x="${R+6}" y="${Yp(p)+4}" font-size="11" fill="var(--mut)">${(p*100).toFixed(0)}%</text>`}
+ let g=`<text x="${R}" y="12" font-size="12" fill="var(--mut)" text-anchor="end">年增率（%）</text><text x="${R}" y="${BT-8}" font-size="12" fill="var(--mut)" text-anchor="end">月營收（億元）</text>`;
+ for(let t=0;t<=2;t++){const p=pmin+(pmax-pmin)*t/2,y=Yp(p);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" font-size="11" fill="var(--mut)" text-anchor="end">${(p*100).toFixed(0)}%</text>`}
+ for(let t=0;t<=2;t++){const v=vmax*t/2,y=Yv(v);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" font-size="11" fill="var(--mut)" text-anchor="end">${fmt(v,v&&v<10?1:0)}</text>`}
  const z=Yp(0),bars=rows.map((r,i)=>`<rect x="${X(i)-bw*.32}" y="${Yv(r.v)}" width="${bw*.64}" height="${B-Yv(r.v)}" rx="3" fill="var(--blue2)" opacity=".8"><title>${r.k} 營收 ${fmt(r.v,1)} 億</title></rect><text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--mut)" text-anchor="middle">${r.m}月</text>`).join('');
+ const zl=`<line x1="${L}" x2="${R}" y1="${z}" y2="${z}" stroke="var(--mut)" stroke-dasharray="3 3" opacity=".7"/>`;
  const last=rows[n-1];
- return`<div class="revlg"><span><i style="background:var(--blue2)"></i>月營收（億，左軸）</span><span><i class="ln" style="background:#f0a400"></i>單月年增率（右軸）</span><span><i class="ln" style="background:#8b5cf6"></i>累計年增率（右軸）</span></div>
- <svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="近 12 個月營收與年增率">${g}${bars}<line x1="${L}" x2="${R}" y1="${z}" y2="${z}" stroke="var(--mut)" stroke-dasharray="3 3" opacity=".6"/>${line('yoy','#f0a400')}${line('cum','#8b5cf6')}</svg>
+ return`<div class="revlg"><span><i class="ln" style="background:#f0a400"></i>單月年增率</span><span><i class="ln" style="background:#8b5cf6"></i>累計年增率</span><span><i style="background:var(--blue2)"></i>月營收</span></div>
+ <svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="近 12 個月營收與年增率">${g}${bars}${zl}${line('yoy','#f0a400')}${line('cum','#8b5cf6')}</svg>
  <div class="revnow">${esc(last.k)}：營收 <b>${fmt(last.v,1)}</b> 億・單月年增 <b class="${cls(last.yoy)}">${pct(last.yoy)}</b>・累計年增 <b class="${cls(last.cum)}">${pct(last.cum)}</b></div>`;
 }
 /* 月營收推估：今年已公布的月份用實際值，其餘月份 = 去年同月 × (1 + 成長率)，保留季節性 */
@@ -126,6 +129,17 @@ function renderForecast(s){
  const f=revForecast(s),P=$('fcPanel');if(!f){P.hidden=true;return}P.hidden=false;
  const {years:[y0,y1,y2],val,est,key,tot}=f;
  $('fcLg').innerHTML=`<span><i style="background:var(--blue2)"></i>${y0} 實際</span><span><i style="background:repeating-linear-gradient(135deg,var(--blue2) 0 3px,color-mix(in srgb,var(--blue2) 45%,transparent) 3px 6px)"></i>${y0} 推估</span><span><i class="y1" style="background:color-mix(in srgb,var(--blue2) 55%,transparent)"></i>${y1}E</span><span><i style="background:color-mix(in srgb,var(--blue2) 28%,transparent)"></i>${y2}E</span>`;
+ // 上方：各年度每月的年增率（當月 ÷ 前一年同月 − 1）
+ {const yo=(y,m)=>{const a=val[key(y,m)],b=val[key(y-1,m)];return a!=null&&b>0?a/b-1:null};
+  const W=600,H=120,T=14,B=H-8,X=i=>W*(i+.5)/12,sty=['','5 4','2 4'];
+  const ps=[y0,y1,y2].flatMap(y=>[...Array(12)].map((_,i)=>yo(y,i+1))).filter(x=>x!=null);let lo=Math.min(0,...ps),hi=Math.max(0,...ps);const pd=(hi-lo)*.15||.1;lo-=pd;hi+=pd;
+  const Y=p=>B-(B-T)*(p-lo)/(hi-lo);
+  let g=`<text x="${W}" y="10" font-size="12" fill="var(--mut)" text-anchor="end">月年增率（%）</text>`;
+  for(let t=0;t<=2;t++){const p=lo+(hi-lo)*t/2,y=Y(p);g+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="2" y="${y-3}" font-size="11" fill="var(--mut)">${(p*100).toFixed(0)}%</text>`}
+  g+=`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)" stroke-dasharray="3 3" opacity=".7"/>`;
+  [y0,y1,y2].forEach((y,j)=>{let d='';const pts=[];for(let m=1;m<=12;m++){const p=yo(y,m);if(p==null)continue;d+=(d?'L':'M')+X(m-1).toFixed(1)+','+Y(p).toFixed(1);pts.push(`<circle cx="${X(m-1)}" cy="${Y(p)}" r="${j?2.4:3}" fill="${j?'var(--blue2)':'var(--card)'}" stroke="var(--blue2)" stroke-width="2"><title>${y}${j?'E':''} 年 ${m} 月 年增率 ${pct(p)}${est[key(y,m)]?'（推估）':''}</title></circle>`)}
+   g+=`<path d="${d}" fill="none" stroke="var(--blue2)" stroke-width="${j?1.8:2.4}" ${sty[j]?`stroke-dasharray="${sty[j]}"`:''} opacity="${[1,.8,.6][j]}"/>`+pts.join('')});
+  $('fcLine').innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="revsvg" role="img" aria-label="各年度每月年增率">${g}</svg><div class="fclg"><span><i class="ln" style="background:var(--blue2)"></i>${y0} 年增率</span><span><i class="ln dash" ></i>${y1}E</span><span><i class="ln dot"></i>${y2}E</span><span class="note" style="font-size:12px">推估年度的年增率固定為 ${pct(f.g)}，所以是水平線</span></div>`}
  const mx=Math.max(...[y0,y1,y2].flatMap(y=>[...Array(12)].map((_,i)=>val[key(y,i+1)])));
  $('fc').innerHTML=[...Array(12)].map((_,i)=>{const m=i+1;return`<div><div class="g">${[y0,y1,y2].map((y,j)=>{const k=key(y,m),v=val[k],e=est[k];return`<i class="y${j}${e?' e':''}" style="height:${v/mx*100}%" title="${y} 年 ${m} 月${e?'（推估）':'（實際）'}：${fmt(v,1)} 億"></i>`}).join('')}</div>${m}月</div>`}).join('');
  const t=[y0,y1,y2].map(tot);
