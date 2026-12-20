@@ -40,6 +40,12 @@ jobs:
           TZ: Asia/Taipei
           ONLY: ${{ github.event.inputs.only }}
         run: python scripts/fetch.py
+      - name: 大盤資料
+        continue-on-error: true
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          TZ: Asia/Taipei
+        run: python scripts/market.py
       - name: 存回 repository
         run: |
           git config user.name "github-actions[bot]"

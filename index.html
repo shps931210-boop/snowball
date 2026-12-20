@@ -12,6 +12,7 @@
 --bg:light-dark(#f4f6fb,#070a13);--ink:light-dark(#0b0f1c,#e8ecf8);--mut:light-dark(#5a6275,#9aa3b8);
 --line:light-dark(#e4e8f1,#1c2438);--zone:light-dark(#eef2fb,#141b2f);--blue:#1240e0;--blue2:light-dark(#1240e0,#6e8dff);
 --up:light-dark(#d6002a,#ff5a6e);--dn:light-dark(#0a8a4a,#3ccf86);--card:light-dark(#fff,#0e1324);--shc:light-dark(rgba(15,23,42,.06),rgba(0,0,0,.35));--blue3:light-dark(#0b2fb0,#9fb4ff)}
+:root{--b1:light-dark(#3f9a72,#2f7d5c);--b2:light-dark(#3d8fd1,#2a6f9e);--b3:light-dark(#b5b048,#8a8a3c);--b4:light-dark(#d9933f,#a8702f);--b5:light-dark(#d4566a,#a8394c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
@@ -271,6 +272,39 @@ svg text{font-size:12px}
 .vpick:hover{background:rgba(255,255,255,.26)}.vpick.in{color:#ffe08a}
 .hpick{min-height:30px;min-width:30px;padding:0 6px;font-size:16px;line-height:1;background:transparent;border-color:transparent;color:var(--mut)}
 .hpick.in,.wpk{color:#e0a100}
+/* 大盤 */
+@media(max-width:700px){header nav a{font-size:14px;padding:8px 2px;white-space:nowrap;letter-spacing:-.02em}}
+.mhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;padding:16px 20px}
+.mhead .mt{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mhead .mt h2{margin:0;font-size:22px;line-height:1.1}.mhead .mt h2 small{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.mhead .mpx{font-family:"Space Grotesk";font-size:34px;font-weight:700;line-height:1}
+.mhead .mch{font-family:"Space Grotesk";font-size:15px;font-weight:600}
+.mhead dl{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0}
+.mhead dl div{display:grid}.mhead dt{font-size:12px;color:var(--mut)}.mhead dd{margin:0;font-family:"Space Grotesk","Noto Sans TC";font-weight:600;font-variant-numeric:tabular-nums}
+.mgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+@media(max-width:1000px){.mgrid{grid-template-columns:1fr}}
+.mtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-6px 0 14px}
+.mtabs button{min-height:42px;border:0;border-radius:0;background:transparent;color:var(--mut);padding:0 16px;font-size:16px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.mtabs button.on{color:var(--blue2);border-bottom-color:var(--blue2)}
+.mtabs button:hover{color:var(--ink)}.mtabs button.on:hover{color:var(--blue2)}
+.mrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.mrow .tools{margin:0}
+.pos{font-weight:700;font-size:14px;padding:6px 12px;border-radius:10px;border:1px solid currentColor;background:color-mix(in srgb,currentColor 8%,transparent)}
+.mchart{width:100%;height:380px;display:block;touch-action:pan-y}
+#mK{height:440px;touch-action:none}
+@media(max-width:600px){.mchart{height:300px}#mK{height:380px}.mhead .mpx{font-size:30px}}
+.mlg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin:6px 0}
+.mlg span{display:flex;align-items:center;gap:5px}.mlg i{width:11px;height:11px;border-radius:50%;display:inline-block}.mlg i.ln{width:16px;height:2px;border-radius:1px;background:var(--ink)}
+.mtip{font-size:13px;color:var(--mut);min-height:20px}
+.gwrap{text-align:center}
+.gsvg{width:100%;max-width:320px;height:auto;display:block;margin:0 auto}
+.gver{font-size:20px;font-weight:700;margin:2px 0;letter-spacing:.1em}
+.mside .mtabs{margin-top:-6px}
+.mlist{max-height:640px;overflow:auto}
+.mlist table{font-size:14px}.mlist th,.mlist td{padding:8px 4px}
+.mlist td small{display:block;font-size:11px;color:var(--mut)}
+.mlist tr[data-c]{cursor:pointer}
+.mtbl td,.mtbl th{padding:7px 6px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>document.write('<script src="config.js?v='+Date.now()+'"><\/script>')</script>
@@ -279,7 +313,7 @@ svg text{font-size:12px}
 <header><div class="bar">
 <h1>Snowball <span>投資研究站</span></h1>
 <button class="ghost navedit" id="navEdit" title="修改分頁名稱" aria-label="修改分頁名稱">✎ 分頁名稱</button>
-<nav><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a></nav>
+<nav><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a></nav>
 </div></header>
 
 <main>
@@ -408,6 +442,45 @@ svg text{font-size:12px}
 <li><b>月營收達成率</b>：最新月營收 ÷ 推估值。105 以上優於預期，95 以下低於預期。</li>
 <li><b>提醒</b>：推估是用過去成長率外推，不是法人預估。自選清單存在這個瀏覽器，有設定雲端同步時會跟著同步。</li>
 </ul></details>
+</div>
+</section>
+<section data-v="market">
+<div class="panel mhead" id="mHead"><span class="note">大盤資料讀取中…</span></div>
+<div class="mgrid">
+<div class="panel">
+<div class="mtabs" id="mTabs" role="tablist"><button class="on" data-t="pe">本益比</button><button data-t="k">K線</button><button data-t="tr">走勢</button></div>
+<div data-mt="pe">
+<div class="mrow"><div class="tools" id="mYr"><button data-y="3">3 年</button><button data-y="5" class="on">5 年</button></div><span class="pos" id="mPos"></span></div>
+<p class="note" style="margin:0 0 6px">大盤本益比＝前 30 大市值上市公司的合計市值 ÷ 合計近四季獲利（每月一點，以月底收盤計，本月為最新收盤）。免費資料拿不到法人預估 EPS，所以這裡用<b>過去四季 EPS</b> 算的本益比，不是預估本益比。</p>
+<svg id="mPE" class="mchart" role="img" aria-label="大盤本益比河流圖"></svg>
+<div class="mtip" id="mPETip"></div>
+<div class="mlg"><span><i style="background:var(--b1)"></i>便宜</span><span><i style="background:var(--b2)"></i>偏低</span><span><i style="background:var(--b3)"></i>合理</span><span><i style="background:var(--b4)"></i>偏高</span><span><i style="background:var(--b5)"></i>昂貴</span><span><i class="ln"></i>本益比</span></div>
+<p class="note" id="mBandNote"></p>
+<h3 style="margin-top:18px">近 24 個月大盤本益比</h3>
+<div class="scroll"><table class="mtbl" id="mPETbl"></table></div>
+<details class="note"><summary>前 30 大成分股與權重</summary><p id="mMem"></p></details>
+</div>
+<div data-mt="k" hidden>
+<div class="mrow"><div class="tools" id="mKP"><button data-p="D" class="on">日 K</button><button data-p="W">週 K</button><button data-p="M">月 K</button></div><div class="tools" id="mKR"></div></div>
+<svg id="mK" class="mchart" role="img" aria-label="加權指數 K 線圖"></svg>
+<p class="note" id="mKInfo"></p>
+<p class="note">紅 K 收盤高於開盤、綠 K 收盤低於開盤；下方為成交金額（億元）。可左右拖曳看更早，按「－／＋」或 Ctrl（Mac 按 ⌘）＋滾輪、雙指縮放。</p>
+</div>
+<div data-mt="tr" hidden>
+<div class="tools" id="mTR"><button data-n="22">1 月</button><button data-n="66">3 月</button><button data-n="130">6 月</button><button data-n="250" class="on">1 年</button><button data-n="750">3 年</button><button data-n="1250">5 年</button></div>
+<svg id="mTrend" class="mchart" role="img" aria-label="加權指數走勢圖"></svg>
+<div class="mtip" id="mTrTip"></div>
+<p class="note" id="mTrNote"></p>
+</div>
+</div>
+<div class="mside">
+<div class="panel gwrap" id="mGauge"></div>
+<div class="panel">
+<div class="mtabs" id="mSTabs"><button class="on" data-s="sect">類股漲跌</button><button data-s="top">成交金額排名</button></div>
+<div class="mlist" id="mList"></div>
+<p class="note" id="mListNote"></p>
+</div>
+</div>
 </div>
 </section>
 </main>

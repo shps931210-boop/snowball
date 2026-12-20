@@ -292,7 +292,7 @@ function kChart(svg,B,o){
   let t=`<text x="${L}" y="12" font-size="12" fill="var(--mut)"><tspan fill="var(--ink)" font-weight="600">${esc(o.dname(x))}</tspan>　${narrow?close:ohl+' '+close}</text>`+(narrow?`<text x="${L}" y="28" font-size="12" fill="var(--mut)">${ohl}</text>`:'');
   t+=`<text x="${L}" y="${kTop-6}" font-size="11">${o.mas.map((m,j)=>ma[j][i]==null?'':`<tspan fill="${MA_COL[j]}">MA${m} ${kFmt(ma[j][i])}　</tspan>`).join('')}</text>`;
   for(const P of pane){const y=P.top-4;
-   if(P.t==='vol')t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">成交量 <tspan fill="var(--ink)">${fmt(x.v)}</tspan> 張</text>`;
+   if(P.t==='vol')t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">${o.vUnit?'成交金額':'成交量'} <tspan fill="var(--ink)">${fmt(x.v)}</tspan> ${o.vUnit||'張'}</text>`;
    if(P.t==='kd'){const v=kd[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">KD(9,3,3)　<tspan fill="#f0a400">K ${v?fmt(v[0],1):'—'}</tspan>　<tspan fill="var(--blue2)">D ${v?fmt(v[1],1):'—'}</tspan></text>`}
    if(P.t==='big'||P.t==='small'){const v=hv[P.t]?.[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)"><tspan fill="${HOLD_COL[P.t]}">${P.t==='big'?'千張大戶持股':'100 張以下散戶持股'}</tspan> <tspan fill="var(--ink)">${v?v[0].toFixed(2)+'%':'—'}</tspan>${v&&v[1]!=null?`　較前週 <tspan fill="${v[1]>0?'var(--up)':v[1]<0?'var(--dn)':'var(--ink)'}">${(v[1]>0?'+':'')+v[1].toFixed(2)}</tspan>`:''}${v&&!narrow?`　（集保 ${v[2].slice(5).replace('-','/')} 週資料）`:''}</text>`}
    if(P.t==='inst'){const v=inst[i];t+=`<text x="${L}" y="${y}" font-size="11" fill="var(--mut)">${narrow?'法人':'三大法人買賣超（張）'}${['f','t','de'].map(k=>`${narrow?' ':'　'}<tspan fill="${INST_COL[k]}">■</tspan>${narrow?INST_NM[k].slice(0,1):' '+INST_NM[k]} <tspan fill="${v&&v[k]>0?'var(--up)':v&&v[k]<0?'var(--dn)':'var(--ink)'}">${v?(v[k]>0?'+':'')+fmt(v[k]):'—'}</tspan>`).join('')}</text>`}
@@ -695,10 +695,108 @@ $('ghSave').onclick=()=>{const v=$('ghTk').value.trim();if(!v)return;try{localSt
 $('ghClear').onclick=()=>{try{localStorage.removeItem('sb.ghToken')}catch(e){}renderGh();toast('已清除金鑰')};
 renderGh();renderPending();pollPending();
 
+/* ---------- 大盤 ---------- */
+let MK=null,mkLoading=null;const MS={tab:'pe',yr:5,kp:'D',tr:250,side:'sect',K:{}};
+const ZN=[['便宜','var(--b1)'],['偏低','var(--b2)'],['合理','var(--b3)'],['偏高','var(--b4)'],['昂貴','var(--b5)']];
+const zoneOf=z=>z<-1?0:z<-.5?1:z<=.5?2:z<=1?3:4;
+async function loadMarket(){if(MK)return MK;if(!mkLoading)mkLoading=fetch('data/market.json?'+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);MK=await mkLoading;mkLoading=null;return MK}
+// 本益比統計區間：近 N 年月資料的平均與標準差
+function peStat(yr){const P=MK.pe,k=Math.min(P.pe.length,yr*12),a=P.pe.slice(-k),mu=a.reduce((x,y)=>x+y,0)/a.length,sd=Math.sqrt(a.reduce((x,y)=>x+(y-mu)**2,0)/a.length)||1,now=a.at(-1);
+ return{k,a,m:P.m.slice(-k),idx:P.idx.slice(-k),mu,sd,now,z:(now-mu)/sd,lv:[mu-sd,mu-sd/2,mu+sd/2,mu+sd]}}
+async function renderMarket(){
+ if(!MK){await loadMarket();if(!MK){$('mHead').innerHTML='<span class="note">大盤資料還沒準備好：下次盤後自動更新後就會出現。</span>';return}}
+ const h=MK.head||{},S=MK.pe?peStat(MS.yr):null;
+ $('mHead').innerHTML=`<div class="mt"><h2>大盤<small>加權指數</small></h2><span class="mpx num ${cls(h.chg)}">${fmt(h.close,2)}</span><span class="mch ${cls(h.chg)}">${h.chg>0?'▲':h.chg<0?'▼':''}${fmt(Math.abs(h.chg),2)}（${h.pct>0?'+':''}${fmt(h.pct,2)}%）</span></div>
+ <dl><div><dt>資料日期</dt><dd>${esc((h.date||'').replaceAll('-','/'))}</dd></div><div><dt>成交金額</dt><dd>${fmt(h.value)} 億</dd></div><div><dt>成交股數</dt><dd>${fmt(h.shares,1)} 億股</dd></div>${S?`<div><dt>大盤本益比</dt><dd>${fmt(S.now,2)}</dd></div><div><dt>本益比位階(${MS.yr}年)</dt><dd style="color:${ZN[zoneOf(S.z)][1]}">${ZN[zoneOf(S.z)][0]} ${S.z>0?'+':''}${S.z.toFixed(2)}</dd></div>`:''}</dl>`;
+ renderGauge(S);renderMList();
+ document.querySelectorAll('#mTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===MS.tab));
+ document.querySelectorAll('[data-mt]').forEach(d=>d.hidden=d.dataset.mt!==MS.tab);
+ if(MS.tab==='pe')drawPE(S);if(MS.tab==='k')drawMK();if(MS.tab==='tr')drawMTrend();
+}
+function renderGauge(S){const G=$('mGauge');if(!S){G.innerHTML='<p class="note">本益比資料下次更新後出現</p>';return}
+ const cx=160,cy=150,r=110,lo=S.mu-2*S.sd,hi=S.mu+2*S.sd,ang=v=>Math.PI*(1-clamp((v-lo)/(hi-lo),0,1)),pt=(a,rr)=>[cx+rr*Math.cos(a),cy-rr*Math.sin(a)];
+ const arc=(v0,v1,c)=>{const [x0,y0]=pt(ang(v0),r),[x1,y1]=pt(ang(v1),r);return`<path d="M${x0.toFixed(1)},${y0.toFixed(1)}A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}" stroke="${c}" stroke-width="16" fill="none"/>`};
+ const ed=[lo,...S.lv,hi];let g='';for(let i=0;i<5;i++)g+=arc(ed[i],ed[i+1],ZN[i][1]);
+ [...S.lv.slice(0,2),S.mu,...S.lv.slice(2)].forEach(v=>{const a=ang(v),[x0,y0]=pt(a,r-12),[x1,y1]=pt(a,r+10),[tx,ty]=pt(a,r+24);g+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--card)" stroke-width="2"/><text x="${tx}" y="${ty+4}" font-size="12" fill="var(--mut)" text-anchor="middle">${v.toFixed(2)}</text>`});
+ const a=ang(S.now),[nx,ny]=pt(a,r-30),z=zoneOf(S.z);
+ g+=`<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="8" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/>`+
+  `<text x="${cx}" y="${cy+48}" style="font-size:36px" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Space Grotesk">${S.z>0?'+':''}${S.z.toFixed(2)}</text><text x="${cx}" y="${cy+66}" font-size="12" fill="var(--mut)" text-anchor="middle">本益比位階（標準差）</text>`+
+  `<text x="${cx-r-4}" y="${cy+24}" style="font-size:14px" font-weight="700" fill="var(--b1)" text-anchor="middle">便宜</text><text x="${cx+r+4}" y="${cy+24}" style="font-size:14px" font-weight="700" fill="var(--b5)" text-anchor="middle">昂貴</text>`;
+ G.innerHTML=`<svg class="gsvg" viewBox="0 0 320 222" role="img" aria-label="大盤評價溫度計：${ZN[z][0]}">${g}</svg><div class="gver" style="color:${ZN[z][1]}">大盤評價：${ZN[z][0]}</div><div class="note">本益比 ${fmt(S.now,2)}・近 ${MS.yr} 年平均 ${fmt(S.mu,2)}</div>`}
+function drawPE(S){const svg=$('mPE');document.querySelectorAll('#mYr button').forEach(b=>b.classList.toggle('on',+b.dataset.y===MS.yr));
+ if(!S||S.k<6){svg.innerHTML='';$('mPos').textContent='';$('mBandNote').textContent='本益比歷史資料還在累積中，下次盤後自動更新後補齊。';$('mPETbl').innerHTML='';return}
+ const z=zoneOf(S.z),pos=$('mPos');pos.style.color=ZN[z][1];pos.textContent=`本益比位階(${MS.yr}年)：${ZN[z][0]} ${S.z>0?'+':''}${S.z.toFixed(2)}`;
+ const W=svg.clientWidth||700,H=svg.clientHeight||380;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const L=8,R=W-46,T=10,B=H-24,n=S.k,a=S.a;
+ const mx=Math.max(...a,S.lv[3]+S.sd*.6),mn=Math.min(...a,S.lv[0]-S.sd*.6),X=i=>L+(R-L)*i/(n-1),Y=v=>T+(B-T)*(1-(v-mn)/(mx-mn));
+ const ed=[mn,...S.lv,mx];let g='';
+ for(let i=0;i<5;i++)g+=`<rect x="${L}" y="${Y(ed[i+1])}" width="${R-L}" height="${Y(ed[i])-Y(ed[i+1])}" fill="${ZN[i][1]}" opacity=".32"><title>${ZN[i][0]}：${i?ed[i].toFixed(2):'—'} ～ ${i<4?ed[i+1].toFixed(2):'—'}</title></rect>`;
+ g+=`<line x1="${L}" x2="${R}" y1="${Y(S.mu)}" y2="${Y(S.mu)}" stroke="var(--ink)" stroke-dasharray="5 4" opacity=".45"/>`;
+ [mn,...S.lv.slice(0,2),S.mu,...S.lv.slice(2),mx].forEach((v,i)=>g+=`<text x="${R+5}" y="${Y(v)+(i===0?-2:i===6?10:4)}" font-size="11" fill="var(--mut)">${v.toFixed(1)}</text>`);
+ const nl=Math.max(2,Math.min(6,Math.floor((R-L)/110)));for(let j=0;j<nl;j++){const i=Math.round((n-1)*j/(nl-1));g+=`<text x="${X(i)}" y="${H-6}" font-size="11" fill="var(--mut)" text-anchor="${j===0?'start':j===nl-1?'end':'middle'}">${esc(S.m[i].replace('-','/'))}</text>`}
+ const d=a.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1)).join('');
+ g+=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${X(n-1)}" cy="${Y(S.now)}" r="4.5" fill="var(--up)" stroke="var(--card)" stroke-width="1.5"/>`;
+ svg.innerHTML=g+`<line class="cx" y1="${T}" y2="${B}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/><circle class="cd" r="4" fill="var(--blue2)" opacity="0"/>`;
+ const tip=i=>{const zz=(a[i]-S.mu)/S.sd;$('mPETip').innerHTML=`${esc(S.m[i].replace('-','/'))}　本益比 <b>${a[i].toFixed(2)}</b>　<span style="color:${ZN[zoneOf(zz)][1]};font-weight:600">${ZN[zoneOf(zz)][0]} ${zz>0?'+':''}${zz.toFixed(2)}</span>　加權指數 ${fmt(S.idx[i],0)}`};tip(n-1);
+ svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=clamp(Math.round(((e.clientX-r.left)*W/r.width-L)/(R-L)*(n-1)),0,n-1),cx=svg.querySelector('.cx'),cd=svg.querySelector('.cd');
+  cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);cd.setAttribute('cx',X(i));cd.setAttribute('cy',Y(a[i]));cd.setAttribute('opacity',1);tip(i)};
+ svg.onpointerleave=()=>{svg.querySelector('.cx').setAttribute('opacity',0);svg.querySelector('.cd').setAttribute('opacity',0);tip(n-1)};
+ $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍 ± 0.5／1 個標準差（σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 偏低、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏高、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
+ const P=MK.pe,rows=[];for(let i=P.m.length-1;i>=Math.max(0,P.m.length-24);i--){const zz=(P.pe[i]-S.mu)/S.sd;rows.push(`<tr><td>${esc(P.m[i].replace('-','/'))}${i===P.m.length-1?' <span class="tag">本月</span>':''}</td><td class="num">${P.pe[i].toFixed(2)}</td><td style="color:${ZN[zoneOf(zz)][1]};font-weight:600">${ZN[zoneOf(zz)][0]}</td><td class="num">${fmt(P.idx[i],2)}</td></tr>`)}
+ $('mPETbl').innerHTML=`<thead><tr><th>年月</th><th>本益比（倍）</th><th>位階（${MS.yr}年）</th><th>加權指數（月底）</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+ $('mMem').innerHTML=(P.members||[]).map(x=>`${esc(x.name)} ${esc(x.code)}（${x.w}%）`).join('、')+'。成分股依目前市值選出、權重為目前市值占比；市值用收盤價 × 目前已發行股數估算，虧損公司當月不列入。';
+}
+function mkBars(){const T=MK.taiex;return T.d.map((d,i)=>({d,d2:d,o:T.o[i],h:Math.max(T.h[i],T.o[i],T.c[i]),l:Math.min(T.l[i],T.o[i],T.c[i]),c:T.c[i],v:T.v[i]}))}
+const MKR={D:[['3月',66],['6月',125],['1年',250],['2年',500]],W:[['1年',52],['3年',156],['5年',260]],M:[['3年',36],['5年',60],['全部',1e4]]};
+function drawMK(){const svg=$('mK');if(!MK.taiex){svg.innerHTML='';return}
+ const B0=mkBars(),k=MS.kp,B=k==='D'?B0:groupBars(B0,k==='W'?weekKey:d=>d.slice(0,7));
+ if(!MS.K[k]){const wide=(svg.clientWidth||600)>=700;MS.K[k]={n:{D:wide?250:66,W:wide?156:52,M:60}[k],end:0}}
+ const ym=d=>d.slice(0,7).replace('-','/'),md=d=>d.slice(5).replace('-','/');
+ document.querySelectorAll('#mKP button').forEach(b=>b.classList.toggle('on',b.dataset.p===k));
+ const sync=()=>{const st=MS.K[k];$('mKR').innerHTML=MKR[k].map(([t,v])=>`<button data-v="${v}" class="${Math.min(v,B.length)===st.n&&!st.end?'on':''}">${t}</button>`).join('')+`<button data-z="1.5" aria-label="拉遠">－</button><button data-z="0.67" aria-label="拉近">＋</button>`+(st.end>0?`<button data-z="0">最新 ›</button>`:'')};
+ const o={st:MS.K[k],mas:k==='D'?[5,20,60]:k==='W'?[5,10,20]:[3,6,12],panes:['vol'],vUnit:'億元',dlab:k==='D'?((d,n)=>n>260?ym(d):md(d)):ym,
+  dname:k==='D'?x=>x.d:k==='W'?x=>'週 '+md(x.k)+'–'+md(x.d2):x=>x.k.replace('-',' 年 ')+' 月',
+  info:(a,b,n,len)=>{$('mKInfo').textContent=`${a.replaceAll('-','/')} – ${b.replaceAll('-','/')}，${n} 根${n<len?'（可拖曳看更早）':''}`},sync};
+ kChart(svg,B,o);sync();
+ $('mKR').onclick=e=>{const t=e.target.closest('button');if(!t)return;const st=MS.K[k];
+  if(t.dataset.v){st.n=+t.dataset.v;st.end=0}else if(t.dataset.z==='0')st.end=0;else{const z=+t.dataset.z,c=st.end+st.n/2;st.n=Math.max(10,st.n*z);st.end=c-st.n/2}kChart(svg,B,o);sync()}}
+function drawMTrend(){const svg=$('mTrend'),T=MK.taiex;if(!T){svg.innerHTML='';return}
+ document.querySelectorAll('#mTR button').forEach(b=>b.classList.toggle('on',+b.dataset.n===MS.tr));
+ const W=svg.clientWidth||700,H=svg.clientHeight||380;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const n=Math.min(MS.tr,T.c.length),c=T.c.slice(-n),ds=T.d.slice(-n),mN=MS.tr>=750?240:60,ma=sma(T.c,mN).slice(-n);
+ const all=c.concat(ma.filter(x=>x)),mx=Math.max(...all),mn=Math.min(...all),pad=(mx-mn)*.08||1,L=8,R=W-56,Tp=10,B=H-22;
+ const X=i=>L+(R-L)*i/(n-1),Y=p=>Tp+(B-Tp)*(1-(p-mn+pad)/(mx-mn+2*pad)),path=a=>a.map((p,i)=>p==null?'':(a[i-1]==null?'M':'L')+X(i).toFixed(1)+','+Y(p).toFixed(1)).join('');
+ const ch=c[n-1]/c[0]-1,col=ch>=0?'var(--up)':'var(--dn)';let g='';
+ for(let k=0;k<=4;k++){const p=mn-pad+(mx-mn+2*pad)*k/4,y=Y(p);g+=`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${R+6}" y="${y+4}" font-size="11" fill="var(--mut)">${fmt(p)}</text>`}
+ const nl=Math.max(2,Math.min(6,Math.floor((R-L)/100)));for(let j=0;j<nl;j++){const i=Math.round((n-1)*j/(nl-1));g+=`<text x="${X(i)}" y="${H-5}" font-size="11" fill="var(--mut)" text-anchor="${j===0?'start':j===nl-1?'end':'middle'}">${esc(n>260?ds[i].slice(0,7).replace('-','/'):ds[i].slice(5).replace('-','/'))}</text>`}
+ let hi=0,lo=0;c.forEach((x,i)=>{if(x>c[hi])hi=i;if(x<c[lo])lo=i});
+ svg.innerHTML=`<defs><linearGradient id="mgf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`+g+
+  `<path d="${path(c)}L${X(n-1)},${B}L${X(0)},${B}Z" fill="url(#mgf)"/><path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2"/><path d="${path(ma)}" fill="none" stroke="#f0a400" stroke-width="1.5" stroke-dasharray="6 4"/>`+
+  `<circle cx="${X(hi)}" cy="${Y(c[hi])}" r="3.5" fill="var(--up)"/><circle cx="${X(lo)}" cy="${Y(c[lo])}" r="3.5" fill="var(--dn)"/><line class="cx" y1="${Tp}" y2="${B}" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+ const tip=i=>{$('mTrTip').innerHTML=`${esc(ds[i])}　收盤 <b>${fmt(c[i],2)}</b>　成交 ${fmt(T.v.slice(-n)[i])} 億${ma[i]?`　<span style="color:#f0a400">${mN===60?'季線':'年線'} ${fmt(ma[i],0)}</span>`:''}`};tip(n-1);
+ svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=clamp(Math.round(((e.clientX-r.left)*W/r.width-L)/(R-L)*(n-1)),0,n-1),cx=svg.querySelector('.cx');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);tip(i)};
+ svg.onpointerleave=()=>{svg.querySelector('.cx').setAttribute('opacity',0);tip(n-1)};
+ $('mTrNote').innerHTML=`${esc(ds[0])} 到 ${esc(ds[n-1])}：從 ${fmt(c[0],0)} 到 ${fmt(c[n-1],0)}，<b class="${cls(ch)}">${pct(ch)}</b>；期間最高 <span class="up">${fmt(c[hi],0)}</span>（${esc(ds[hi])}）、最低 <span class="dn">${fmt(c[lo],0)}</span>（${esc(ds[lo])}）。虛線為${mN===60?' 60 日均線（季線）':' 240 日均線（年線）'}，收盤${c[n-1]>=ma[n-1]?'在線上':'跌破此線'}。`}
+function renderMList(){document.querySelectorAll('#mSTabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===MS.side));
+ const L=$('mList'),N=$('mListNote');
+ if(MS.side==='sect'){const S=MK.sect;if(!S){L.innerHTML='';N.textContent='';return}const ps=S.prevShare||{};
+  L.innerHTML=`<table><thead><tr><th>產業</th><th>指數<br>漲跌幅</th><th>成交金額<br>（億）</th><th>今日／<br>昨日比重</th></tr></thead><tbody>${S.rows.map(r=>`<tr><td>${esc(r.name)}</td><td class="num ${cls(r.pct)}">${r.pct>0?'+':''}${fmt(r.pct,2)}%</td><td class="num">${fmt(r.val,1)}</td><td class="num">${fmt(r.share,2)}%${ps[r.name]!=null?`<small>昨 ${fmt(ps[r.name],2)}%</small>`:''}</td></tr>`).join('')}</tbody></table>`;
+  N.textContent=`${(S.date||'').replaceAll('-','/')}・依成交金額排序・比重＝該類成交金額 ÷ ${S.rows.length} 類合計 ${fmt(S.total)} 億（上市股票，不含 ETF）。${Object.keys(ps).length?'':'昨日比重從下一個交易日開始顯示。'}`}
+ else{const T=MK.top;if(!T){L.innerHTML='';N.textContent='';return}const nm=nameMap();
+  L.innerHTML=`<table><thead><tr><th>#</th><th style="text-align:start">股票</th><th>收盤</th><th>漲跌幅</th><th>成交金額<br>（億）</th></tr></thead><tbody>${T.rows.map((r,i)=>`<tr ${nm[r.code]?`data-c="${esc(r.code)}" title="看個股研究"`:''}><td>${i+1}</td><td style="text-align:start">${esc(r.name)}<small>${esc(r.code)}${nm[r.code]?' ›':''}</small></td><td class="num">${fmt(r.close,pxd(r.close))}</td><td class="num ${cls(r.pct)}">${r.pct>0?'+':''}${fmt(r.pct,2)}%</td><td class="num">${fmt(r.val,1)}</td></tr>`).join('')}</tbody></table>`;
+  N.textContent=`${(T.date||'').replaceAll('-','/')}・上市股票（含 ETF）成交金額前 ${T.rows.length} 名・有 › 的可點進個股研究。`}}
+$('mTabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;MS.tab=b.dataset.t;renderMarket()};
+$('mSTabs').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.side=b.dataset.s;renderMList()};
+$('mYr').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.yr=+b.dataset.y;renderMarket()};
+$('mKP').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.kp=b.dataset.p;drawMK()};
+$('mTR').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.tr=+b.dataset.n;drawMTrend()};
+$('mList').onclick=e=>{const r=e.target.closest('tr[data-c]');if(r){location.hash='stock';showStock(r.dataset.c);scrollTo(0,0)}};
+let mkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===mkW||!w)return;mkW=w;if(MK&&$('mPE').closest('section').classList.contains('on'))renderMarket()}).observe($('mPE').closest('.mgrid'));
+
 /* ---------- 分頁 ---------- */
-function route(){const v=['stock','signal','portfolio','watchlist'].includes(location.hash.slice(1))?location.hash.slice(1):'stock';
+function route(){const v=['stock','signal','portfolio','watchlist','market'].includes(location.hash.slice(1))?location.hash.slice(1):'stock';
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL()}
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket()}
 addEventListener('hashchange',route);route();
 /* 上方分頁名稱可自己改 */
 const NAV_DEF=Object.fromEntries([...document.querySelectorAll('header nav a')].map(a=>[a.dataset.n,a.textContent]));
