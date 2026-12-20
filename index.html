@@ -442,6 +442,14 @@ header nav a:not(.on) .nvi{opacity:.85}
 .learn.ed{box-shadow:0 0 0 2px var(--b2)}
 .lhint{font-size:12px;color:var(--mut);margin:16px 0 0}
 @media(max-width:600px){.ltbl li{grid-template-columns:1fr;gap:2px}}
+.lfold{padding:0;margin-bottom:10px;overflow:hidden}
+.lfold .lhd{margin:0;padding:6px 14px 6px 6px;border-bottom:0}
+.lfold.open .lhd{border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--b2) 6%,transparent)}
+.lfold .lbody{padding:16px 20px 18px}
+.ltit{flex:1;display:flex;align-items:center;gap:10px;text-align:start;background:none;border:0;box-shadow:none;font-size:17px!important;font-weight:700;color:var(--ink);min-height:56px;padding:0 10px;cursor:pointer}
+.ltit:hover{background:transparent!important;color:var(--b2)}
+.lchev{font-style:normal;color:var(--mut);transition:transform .2s;display:inline-block}
+.lfold.open .lchev{transform:rotate(90deg);color:var(--b2)}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
