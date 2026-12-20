@@ -902,7 +902,7 @@ async function drawGK(g){const svg=$('gK'),D=await getGK(g.id);if(GS.sel!==g.id)
  if(GS.kid!==g.id){const wide=innerWidth>=900;GS.K={n:Math.min(B.length,wide?250:90),end:0};GS.kid=g.id}
  const md=d=>d.slice(5).replace('-','/'),ym=d=>d.slice(0,7).replace('-','/');
  const R=[['3月',66],['6月',125],['1年',250],['全部',1e4]];
- const sync=()=>{const st=GS.K;$('gKR').innerHTML=R.map(([t,v])=>`<button data-v="${v}" class="${Math.min(v,B.length)===st.n&&!st.end?'on':''}">${t}</button>`).join('')+`<button data-z="1.5" aria-label="拉遠">－</button><button data-z="0.67" aria-label="拉近">＋</button>`+(st.end>0?`<button data-z="0">最新 ›</button>`:'')};
+ const sync=()=>{const st=GS.K;const fi=R.findIndex(([,v])=>Math.min(v,B.length)===st.n);$('gKR').innerHTML=R.map(([t,v],i)=>`<button data-v="${v}" class="${i===fi&&!st.end?'on':''}">${t}</button>`).join('')+`<button data-z="1.5" aria-label="拉遠">－</button><button data-z="0.67" aria-label="拉近">＋</button>`+(st.end>0?`<button data-z="0">最新 ›</button>`:'')};
  const o={st:GS.K,mas:[5,10,20,60],panes:['vol'],vUnit:'億元',dlab:(d,n)=>n>200?ym(d):md(d),dname:x=>x.d,
   info:(a,b,n,len)=>{$('gKInfo').textContent=`${a.replaceAll('-','/')} – ${b.replaceAll('-','/')}，${n} 根${n<len?'（可拖曳看更早）':''}・資料共 ${len} 個交易日`},sync};
  $('gKSub').textContent='族群指數（市值加權）・日 K・MA5/10/20/60';
