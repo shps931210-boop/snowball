@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20 11:56",
+ "updated": "2026-12-20 12:58",
  "source": "FinMind",
  "stocks": [
   {
@@ -226,13 +226,97 @@
    "code": "006208",
    "name": "富邦台50",
    "ind": "ETF"
+  },
+  {
+   "code": "2464",
+   "name": "盟立",
+   "ind": "電子工業"
+  },
+  {
+   "code": "2049",
+   "name": "上銀",
+   "ind": "電機機械"
+  },
+  {
+   "code": "3044",
+   "name": "健鼎",
+   "ind": "電子零組件業"
+  },
+  {
+   "code": "6672",
+   "name": "騰輝電子-KY",
+   "ind": "電子零組件業"
+  },
+  {
+   "code": "4576",
+   "name": "大銀微系統",
+   "ind": "電機機械"
+  },
+  {
+   "code": "6213",
+   "name": "聯茂",
+   "ind": "電子零組件業"
+  },
+  {
+   "code": "8996",
+   "name": "高力",
+   "ind": "電機機械"
+  },
+  {
+   "code": "8299",
+   "name": "群聯",
+   "ind": "半導體業"
+  },
+  {
+   "code": "3105",
+   "name": "穩懋",
+   "ind": "半導體業"
+  },
+  {
+   "code": "3665",
+   "name": "貿聯-KY",
+   "ind": "電子工業"
+  },
+  {
+   "code": "6446",
+   "name": "藥華藥",
+   "ind": "化學生技醫療"
+  },
+  {
+   "code": "2368",
+   "name": "金像電",
+   "ind": "電子工業"
+  },
+  {
+   "code": "1815",
+   "name": "富喬",
+   "ind": "電子零組件業"
+  },
+  {
+   "code": "3017",
+   "name": "奇鋐",
+   "ind": "電腦及週邊設備業"
+  },
+  {
+   "code": "3533",
+   "name": "嘉澤",
+   "ind": "電子零組件業"
+  },
+  {
+   "code": "2324",
+   "name": "仁寶",
+   "ind": "電腦及週邊設備業"
+  },
+  {
+   "code": "5289",
+   "name": "宜鼎",
+   "ind": "電腦及週邊設備業"
   }
  ],
- "calls": 218,
+ "calls": 301,
  "problems": [
-  "6669 集保: IncompleteRead(65535 bytes read)",
-  "2301 集保: IncompleteRead(73720 bytes read)",
-  "4904 集保: IncompleteRead(73706 bytes read)",
-  "2882 集保: IncompleteRead(73704 bytes read)"
+  "5289 月營收: FinMind 額度已用完；EPS: FinMind 額度已用完",
+  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完",
+  "7822 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完"
  ]
 }
