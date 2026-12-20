@@ -706,8 +706,8 @@ renderGh();renderPending();pollPending();
 /* ---------- 大盤 ---------- */
 let MK=null,mkLoading=null;const MS={tab:'pe',yr:5,kp:'D',tr:250,side:'sect',K:{}};
 const ZN=[['便宜','var(--b1)'],['偏低','var(--b2)'],['合理','var(--b3)'],['偏高','var(--b4)'],['昂貴','var(--b5)']];
-// 大盤評價採嚴格標準：便宜要低於平均 1.5σ，高於平均 0.25σ 就算偏高、0.75σ 以上算昂貴
-const MZ=[-1.5,-.75,.25,.75];
+// 大盤評價：> 1.0 昂貴、0.5～1.0 偏貴、−0.5～0.5 合理、−1.0～−0.5 低估、< −1.0 便宜
+const MZ=[-1,-.5,.5,1];
 const zoneOf=z=>z<MZ[0]?0:z<MZ[1]?1:z<=MZ[2]?2:z<=MZ[3]?3:4;
 const stZone=z=>z<-1?0:z<-.5?1:z<=.5?2:z<=1?3:4;
 async function loadMarket(){if(MK)return MK;if(!mkLoading)mkLoading=fetch('data/market.json?'+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);MK=await mkLoading;mkLoading=null;return MK}
@@ -724,7 +724,7 @@ async function renderMarket(){
  document.querySelectorAll('[data-mt]').forEach(d=>d.hidden=d.dataset.mt!==MS.tab);
  if(MS.tab==='pe')drawPE(S);if(MS.tab==='k')drawMK();if(MS.tab==='tr')drawMTrend();
 }
-// 大盤評價溫度計：刻度沿用五區間（−1.5σ／−0.75σ／+0.25σ／+0.75σ），兩端各延伸到 ±2σ
+// 大盤評價溫度計：五區間分界 −1σ／−0.5σ／+0.5σ／+1σ，兩端各延伸到 ±2σ
 const TZ=['過冷','低溫','正常','微熱','過熱'];
 function renderGauge(S,G=$('mGauge')){if(!S){G.innerHTML='<p class="note">本益比資料下次更新後出現</p>';return}
  const tx=110,yt=18,yb=176,tw=24,br=22,by=yb+br-4,lo=S.mu-2*S.sd,hi=S.mu+2*S.sd,Y=v=>yb-(yb-yt)*clamp((v-lo)/(hi-lo),0,1);
@@ -759,7 +759,7 @@ function drawPE(S){const svg=$('mPE');document.querySelectorAll('#mYr button').f
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=clamp(Math.round(((e.clientX-r.left)*W/r.width-L)/(R-L)*(n-1)),0,n-1),cx=svg.querySelector('.cx'),cd=svg.querySelector('.cd');
   cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);cd.setAttribute('cx',X(i));cd.setAttribute('cy',Y(a[i]));cd.setAttribute('opacity',1);tip(i)};
  svg.onpointerleave=()=>{svg.querySelector('.cx').setAttribute('opacity',0);svg.querySelector('.cd').setAttribute('opacity',0);tip(n-1)};
- $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍，採嚴格標準切分（−1.5σ／−0.75σ／+0.25σ／+0.75σ，σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 偏低、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏高、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
+ $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍，依標準差切分（−1σ／−0.5σ／+0.5σ／+1σ，σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 偏低、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏高、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
  const P=MK.pe,rows=[];for(let i=P.m.length-1;i>=Math.max(0,P.m.length-24);i--){const zz=(P.pe[i]-S.mu)/S.sd;rows.push(`<tr><td>${esc(P.m[i].replace('-','/'))}${i===P.m.length-1?' <span class="tag">本月</span>':''}</td><td class="num">${P.pe[i].toFixed(2)}</td><td style="color:${ZN[zoneOf(zz)][1]};font-weight:600">${ZN[zoneOf(zz)][0]}</td><td class="num">${fmt(P.idx[i],2)}</td></tr>`)}
  $('mPETbl').innerHTML=`<thead><tr><th>年月</th><th>本益比（倍）</th><th>位階（${MS.yr}年）</th><th>加權指數（月底）</th></tr></thead><tbody>${rows.join('')}</tbody>`;
  $('mMem').innerHTML=(P.members||[]).map(x=>`${esc(x.name)} ${esc(x.code)}（${x.w}%）`).join('、')+'。成分股依目前市值選出、權重為目前市值占比；市值用收盤價 × 目前已發行股數估算，虧損公司當月不列入。';
