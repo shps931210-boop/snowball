@@ -11,12 +11,14 @@ const today=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMont
 /* ---------- 資料 ---------- */
 let INDEX={stocks:[]};const CACHE={};
 const nameMap=()=>Object.fromEntries(INDEX.stocks.map(s=>[s.code,s]));
+let idxDone;const idxReady=new Promise(r=>idxDone=r);
 async function loadIndex(){
  try{const r=await fetch('data/index.json?'+Date.now());if(!r.ok)throw 0;INDEX=await r.json();
   $('codes').innerHTML=INDEX.stocks.map(s=>`<option value="${esc(s.code)}">${esc(s.name)}</option>`).join('');
   $('srcNote').textContent=`最後更新 ${INDEX.updated}（每個交易日盤後自動更新），追蹤 ${INDEX.stocks.length} 檔。`;
   if(!INDEX.stocks.length)throw 0;
  }catch(e){$('srcNote').textContent='';$('loadErr').hidden=false;$('loadErr').textContent='資料還沒準備好：第一次自動更新大約需要 5 分鐘，請稍後重新整理。'}
+ idxDone();
 }
 async function getStock(code){
  if(CACHE[code])return CACHE[code];
@@ -698,11 +700,14 @@ renderGh();renderPending();pollPending();
 /* ---------- 大盤 ---------- */
 let MK=null,mkLoading=null;const MS={tab:'pe',yr:5,kp:'D',tr:250,side:'sect',K:{}};
 const ZN=[['便宜','var(--b1)'],['偏低','var(--b2)'],['合理','var(--b3)'],['偏高','var(--b4)'],['昂貴','var(--b5)']];
-const zoneOf=z=>z<-1?0:z<-.5?1:z<=.5?2:z<=1?3:4;
+// 大盤評價採嚴格標準：便宜要低於平均 1.5σ，高於平均 0.25σ 就算偏高、0.75σ 以上算昂貴
+const MZ=[-1.5,-.75,.25,.75];
+const zoneOf=z=>z<MZ[0]?0:z<MZ[1]?1:z<=MZ[2]?2:z<=MZ[3]?3:4;
+const stZone=z=>z<-1?0:z<-.5?1:z<=.5?2:z<=1?3:4;
 async function loadMarket(){if(MK)return MK;if(!mkLoading)mkLoading=fetch('data/market.json?'+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);MK=await mkLoading;mkLoading=null;return MK}
 // 本益比統計區間：近 N 年月資料的平均與標準差
 function peStat(yr){const P=MK.pe,k=Math.min(P.pe.length,yr*12),a=P.pe.slice(-k),mu=a.reduce((x,y)=>x+y,0)/a.length,sd=Math.sqrt(a.reduce((x,y)=>x+(y-mu)**2,0)/a.length)||1,now=a.at(-1);
- return{k,a,m:P.m.slice(-k),idx:P.idx.slice(-k),mu,sd,now,z:(now-mu)/sd,lv:[mu-sd,mu-sd/2,mu+sd/2,mu+sd]}}
+ return{k,a,m:P.m.slice(-k),idx:P.idx.slice(-k),mu,sd,now,z:(now-mu)/sd,lv:MZ.map(k=>mu+k*sd)}}
 async function renderMarket(){
  if(!MK){await loadMarket();if(!MK){$('mHead').innerHTML='<span class="note">大盤資料還沒準備好：下次盤後自動更新後就會出現。</span>';return}}
  const h=MK.head||{},S=MK.pe?peStat(MS.yr):null;
@@ -713,11 +718,11 @@ async function renderMarket(){
  document.querySelectorAll('[data-mt]').forEach(d=>d.hidden=d.dataset.mt!==MS.tab);
  if(MS.tab==='pe')drawPE(S);if(MS.tab==='k')drawMK();if(MS.tab==='tr')drawMTrend();
 }
-function renderGauge(S){const G=$('mGauge');if(!S){G.innerHTML='<p class="note">本益比資料下次更新後出現</p>';return}
+function renderGauge(S,G=$('mGauge')){if(!S){G.innerHTML='<p class="note">本益比資料下次更新後出現</p>';return}
  const cx=160,cy=150,r=110,lo=S.mu-2*S.sd,hi=S.mu+2*S.sd,ang=v=>Math.PI*(1-clamp((v-lo)/(hi-lo),0,1)),pt=(a,rr)=>[cx+rr*Math.cos(a),cy-rr*Math.sin(a)];
  const arc=(v0,v1,c)=>{const [x0,y0]=pt(ang(v0),r),[x1,y1]=pt(ang(v1),r);return`<path d="M${x0.toFixed(1)},${y0.toFixed(1)}A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}" stroke="${c}" stroke-width="16" fill="none"/>`};
  const ed=[lo,...S.lv,hi];let g='';for(let i=0;i<5;i++)g+=arc(ed[i],ed[i+1],ZN[i][1]);
- [...S.lv.slice(0,2),S.mu,...S.lv.slice(2)].forEach(v=>{const a=ang(v),[x0,y0]=pt(a,r-12),[x1,y1]=pt(a,r+10),[tx,ty]=pt(a,r+24);g+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--card)" stroke-width="2"/><text x="${tx}" y="${ty+4}" font-size="12" fill="var(--mut)" text-anchor="middle">${v.toFixed(2)}</text>`});
+ S.lv.forEach(v=>{const a=ang(v),[x0,y0]=pt(a,r-12),[x1,y1]=pt(a,r+10),[tx,ty]=pt(a,r+24);g+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--card)" stroke-width="2"/><text x="${tx}" y="${ty+4}" font-size="12" fill="var(--mut)" text-anchor="middle">${v.toFixed(2)}</text>`});
  const a=ang(S.now),[nx,ny]=pt(a,r-30),z=zoneOf(S.z);
  g+=`<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="8" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/>`+
   `<text x="${cx}" y="${cy+48}" style="font-size:36px" font-weight="700" fill="var(--ink)" text-anchor="middle" font-family="Space Grotesk">${S.z>0?'+':''}${S.z.toFixed(2)}</text><text x="${cx}" y="${cy+66}" font-size="12" fill="var(--mut)" text-anchor="middle">本益比位階（標準差）</text>`+
@@ -741,7 +746,7 @@ function drawPE(S){const svg=$('mPE');document.querySelectorAll('#mYr button').f
  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=clamp(Math.round(((e.clientX-r.left)*W/r.width-L)/(R-L)*(n-1)),0,n-1),cx=svg.querySelector('.cx'),cd=svg.querySelector('.cd');
   cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i));cx.setAttribute('opacity',1);cd.setAttribute('cx',X(i));cd.setAttribute('cy',Y(a[i]));cd.setAttribute('opacity',1);tip(i)};
  svg.onpointerleave=()=>{svg.querySelector('.cx').setAttribute('opacity',0);svg.querySelector('.cd').setAttribute('opacity',0);tip(n-1)};
- $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍 ± 0.5／1 個標準差（σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 偏低、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏高、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
+ $('mBandNote').textContent=`五個區間＝近 ${MS.yr} 年（${S.k} 個月）本益比的平均 ${S.mu.toFixed(2)} 倍，採嚴格標準切分（−1.5σ／−0.75σ／+0.25σ／+0.75σ，σ＝${S.sd.toFixed(2)}）：低於 ${S.lv[0].toFixed(2)} 便宜、${S.lv[0].toFixed(2)}–${S.lv[1].toFixed(2)} 偏低、${S.lv[1].toFixed(2)}–${S.lv[2].toFixed(2)} 合理、${S.lv[2].toFixed(2)}–${S.lv[3].toFixed(2)} 偏高、高於 ${S.lv[3].toFixed(2)} 昂貴。位階＝（目前本益比 − 平均）÷ 標準差。`;
  const P=MK.pe,rows=[];for(let i=P.m.length-1;i>=Math.max(0,P.m.length-24);i--){const zz=(P.pe[i]-S.mu)/S.sd;rows.push(`<tr><td>${esc(P.m[i].replace('-','/'))}${i===P.m.length-1?' <span class="tag">本月</span>':''}</td><td class="num">${P.pe[i].toFixed(2)}</td><td style="color:${ZN[zoneOf(zz)][1]};font-weight:600">${ZN[zoneOf(zz)][0]}</td><td class="num">${fmt(P.idx[i],2)}</td></tr>`)}
  $('mPETbl').innerHTML=`<thead><tr><th>年月</th><th>本益比（倍）</th><th>位階（${MS.yr}年）</th><th>加權指數（月底）</th></tr></thead><tbody>${rows.join('')}</tbody>`;
  $('mMem').innerHTML=(P.members||[]).map(x=>`${esc(x.name)} ${esc(x.code)}（${x.w}%）`).join('、')+'。成分股依目前市值選出、權重為目前市值占比；市值用收盤價 × 目前已發行股數估算，虧損公司當月不列入。';
@@ -793,10 +798,51 @@ $('mTR').onclick=e=>{const b=e.target.closest('button');if(!b||!MK)return;MS.tr=
 $('mList').onclick=e=>{const r=e.target.closest('tr[data-c]');if(r){location.hash='stock';showStock(r.dataset.c);scrollTo(0,0)}};
 let mkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===mkW||!w)return;mkW=w;if(MK&&$('mPE').closest('section').classList.contains('on'))renderMarket()}).observe($('mPE').closest('.mgrid'));
 
+/* ---------- 首頁 ---------- */
+let HS={more:{}},homeRows=null;
+const med=i=>`<span class="hmed${i<3?' m'+(i+1):''}">${i+1}</span>`;
+const zTag=z=>{if(z==null)return'<span class="hz" style="color:var(--mut)">無法判斷</span>';const k=stZone(z),c=ZN[k][1];return`<span class="hz" style="color:${c};border-color:${c};background:color-mix(in srgb,${c} 14%,transparent)">${ZN[k][0]}</span>`};
+const hex=R=>`<span class="whex" style="--sc:${R.color}" title="${R.label}"><b class="num">${R.score}</b></span>`;
+function spark(c,up){const a=c.slice(-20),lo=Math.min(...a),hi=Math.max(...a),W=120,H=44,x=i=>(i/(a.length-1)*W).toFixed(1),y=v=>(H-3-(hi>lo?(v-lo)/(hi-lo):.5)*(H-6)).toFixed(1);
+ const pts=a.map((v,i)=>x(i)+','+y(v)).join(' '),col=up?'var(--up)':'var(--dn)';
+ return`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${H} ${pts} ${W},${H}" fill="${col}" opacity=".12"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
+// 同分並列的名次
+const ranks=(list,f)=>{const v=list.map(f);return v.map(x=>v.indexOf(x))};
+async function renderHome(){
+ await idxReady;
+ if(!INDEX.stocks.length){$('hTop').innerHTML='<p class="note">資料還沒準備好。</p>';return}
+ if(!homeRows){const data=await Promise.all(INDEX.stocks.map(s=>getStock(s.code)));
+  homeRows=INDEX.stocks.map((x,i)=>{const s=data[i];if(!s||!s.price||!s.price.c||s.price.c.length<60)return null;try{return wCalc(s,x.code)}catch(e){return null}}).filter(Boolean)}
+ const rows=homeRows,byScore=rows.slice().sort((a,b)=>b.R.score-a.R.score);
+ // TOP 5 卡片
+ const top=byScore.slice(0,5),tr=ranks(top,r=>r.R.score),lastD=rows.map(r=>r.d).sort().at(-1)||'';
+ $('hDate').textContent=lastD.replaceAll('-','/')+' 收盤';
+ $('hTop').innerHTML=top.map((r,i)=>`<div class="hcard" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
+  <div class="hn">${med(tr[i])}<b>${esc(r.s.name)}</b></div><div class="hs">${esc(r.c)}・${esc(r.s.ind||'—')}</div>
+  <div class="hp"><b class="${cls(r.ch)}">${fmt(r.R.last,pxd(r.R.last))}</b><span class="${cls(r.ch)}">${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.chp*100),2)}%</span>${spark(r.s.price.c,r.s.price.c.at(-1)>=r.s.price.c.at(-20))}</div></div>`).join('');
+ $('hTopNote').textContent=`股價與單日漲跌幅為 ${lastD.replaceAll('-','/')} 收盤・走勢為近 20 個交易日・總分算法同「買賣訊號」頁`;
+ // 大盤評價
+ await loadMarket();renderGauge(MK&&MK.pe?peStat(MS.yr):null,$('hGauge'));
+ // 四欄排行
+ const nonEtf=rows.filter(r=>!r.s.etf),g=G(),mine=g.codes.map(c=>rows.find(r=>r.c===c)).filter(Boolean).sort((a,b)=>b.R.score-a.R.score);
+ const cols=[
+  {k:'win',t:'贏勢股',s:'總分最高',L:byScore,row:(r,i,rk)=>`${rk<3?med(rk):`<span class="hno">${rk+1}</span>`}<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${hex(r.R)}`,rk:r=>r.R.score},
+  {k:'mine',t:esc(g.name),s:'依總分',L:mine,row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}${hex(r.R)}`,go:'watchlist',empty:'自選組合還沒有股票，到「自選股」頁加入。'},
+  {k:'val',t:'價值股',s:'本益比位階最便宜',L:nonEtf.filter(r=>r.pez.z!=null).sort((a,b)=>a.pez.z-b.pez.z),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}`},
+  {k:'mom',t:'動能股',s:'獲利動能強',L:nonEtf.filter(r=>r.mom!=null&&r.mom>0).sort((a,b)=>b.mom-a.mom),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="近四季 EPS 比前四季">獲利擴大 ${fmt(r.mom*100,1)}</span>`}];
+ $('hRanks').innerHTML=cols.map(C=>{const n=HS.more[C.k]?10:5,L=C.L.slice(0,n),rk=C.rk?ranks(L,C.rk):L.map((_,i)=>i);
+  const btn=C.go?`<button data-go="${C.go}">全部 →</button>`:C.L.length>5?`<button data-more="${C.k}">${HS.more[C.k]?'收合 ↑':'更多 →'}</button>`:'';
+  return`<div class="panel hrank"><div class="hrh"><b>${C.t}</b><small>${C.s}</small>${btn}</div>${L.length?L.map((r,i)=>`<div class="hrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">${C.row(r,i,rk[i])}</div>`).join(''):`<p class="hempty">${C.empty||'目前沒有符合的股票。'}</p>`}</div>`}).join('');
+}
+$('home').onclick=e=>{const m=e.target.closest('[data-more]');if(m){HS.more[m.dataset.more]=!HS.more[m.dataset.more];renderHome();return}
+ const g=e.target.closest('[data-go]');if(g){location.hash=g.dataset.go;scrollTo(0,0);return}
+ const r=e.target.closest('[data-c]');if(r){location.hash='stock';showStock(r.dataset.c);scrollTo(0,0)}};
+$('home').onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('[data-c]'))e.target.click()};
+
 /* ---------- 分頁 ---------- */
-function route(){const v=['stock','signal','portfolio','watchlist','market'].includes(location.hash.slice(1))?location.hash.slice(1):'stock';
+function route(){const v=['home','stock','signal','portfolio','watchlist','market'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket()}
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket();if(v==='home')renderHome()}
 addEventListener('hashchange',route);route();
 /* 上方分頁名稱可自己改 */
 const NAV_DEF=Object.fromEntries([...document.querySelectorAll('header nav a')].map(a=>[a.dataset.n,a.textContent]));
