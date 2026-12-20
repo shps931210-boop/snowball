@@ -417,12 +417,15 @@ footer{font-size:12.5px;line-height:1.7}
 .toast{border-radius:10px}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
-.navr{display:grid;grid-template-columns:28px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .navr label{display:grid;gap:2px}.navr small{font-size:12px;color:var(--mut)}
 .navr input{min-height:38px}
 .navi{align-self:center;text-align:center;font-weight:700;color:var(--mut)}
 .navmv{min-height:38px;padding:0;font-size:16px}
 .navmv:disabled{opacity:.3;cursor:default}
+.navh{align-self:center;text-align:center;color:var(--mut);cursor:grab;touch-action:none;user-select:none;font-size:16px;letter-spacing:-3px;padding:8px 0}
+.navr.drag{border-color:var(--b2);box-shadow:0 4px 14px rgb(0 0 0/.18);opacity:.92}
+.navr.drag .navh{cursor:grabbing}
 </style>
 <style>
 /* ---------- 族群 ---------- */
@@ -435,6 +438,7 @@ footer{font-size:12.5px;line-height:1.7}
 .gtabs{margin:4px 0 0;padding:0 8px;overflow-x:auto;scrollbar-width:none;flex:none}
 .gtabs button{padding:0 12px;font-size:15px;white-space:nowrap}
 .gtabs button small{font-size:12px;margin-inline-start:4px;opacity:.75}
+.gdesc{margin:8px 0 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--b2) 10%,transparent);border-left:3px solid var(--b2);font-size:14px;line-height:1.6;color:var(--ink)}
 #gList{overflow-y:auto;flex:1;min-height:0}
 .grw,.ghead{display:grid;grid-template-columns:minmax(0,1fr) 50px 74px 92px 74px;align-items:center;gap:6px;padding:10px 14px}
 .ghead{font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);padding-block:8px;flex:none}
