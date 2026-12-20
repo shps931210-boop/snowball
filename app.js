@@ -451,8 +451,14 @@ function seedGroups(){
  for(const sg of SEED_GROUPS){if(done.includes(sg.id))continue;
   if(!prefs.groups.some(g=>g.name===sg.name)){prefs.groups.push({name:sg.name,codes:sg.codes.slice()});prefs.gi=prefs.groups.length-1}
   done.push(sg.id);added=true}
+ // 一次性：把排行清單 12/20 的股票全部併入「我的自選」（2026-12-20 使用者要求）
+ for(const m of SEED_MERGES){if(done.includes(m.id))continue;
+  let g=prefs.groups.find(x=>x.name===m.to);if(!g){g={name:m.to,codes:[]};prefs.groups.unshift(g);prefs.gi++}
+  for(const c of m.codes)if(!g.codes.includes(c))g.codes.push(c);
+  done.push(m.id);added=true}
  if(added){prefs.seeded=done;savePrefs()}
 }
+const SEED_MERGES=[{id:'rank1220-to-mine',to:'我的自選',codes:SEED_GROUPS[0].codes}];
 fixGroups();seedGroups();
 const G=()=>prefs.groups[prefs.gi];
 const W=()=>G().codes;
@@ -471,25 +477,29 @@ const inG=c=>prefs.groups.filter(g=>g.codes.includes(c));
 const pickLabel=c=>{const n=inG(c).length;return n?`★ 已在 ${n} 個自選組合`:'☆ 加入自選股'};
 function refreshPick(){document.querySelectorAll('[data-wpick]').forEach(b=>{const n=inG(b.dataset.wpick).length;b.textContent=b.classList.contains('hpick')||b.classList.contains('wpk')?(n?'★':'☆'):pickLabel(b.dataset.wpick);b.classList.toggle('in',n>0)});if(cur)$('watchBtn').classList.toggle('in',inG(cur.code).length>0)}
 let pickCode=null,pickAnchor=null;
-function openPick(code,anchor){pickCode=code;pickAnchor=anchor;const P=$('wPick');P.hidden=false;renderPick();placePick();setTimeout(()=>P.querySelector('.pki')?.focus(),0)}
+function openPick(code,anchor){pickCode=Array.isArray(code)?code:[code];pickAnchor=anchor;const P=$('wPick');P.hidden=false;renderPick();placePick();setTimeout(()=>P.querySelector('.pki')?.focus(),0)}
 function closePick(){$('wPick').hidden=true;pickCode=null;if(pickAnchor&&document.contains(pickAnchor))pickAnchor.focus({preventScroll:true});pickAnchor=null}
 function placePick(){const P=$('wPick'),a=pickAnchor;if(P.hidden)return;if(innerWidth<=600||!a||!document.contains(a)){P.classList.add('sheet');P.style.left=P.style.top='';return}
  P.classList.remove('sheet');const r=a.getBoundingClientRect(),w=P.offsetWidth,h=P.offsetHeight;let x=clamp(r.left,10,innerWidth-w-10),y=r.bottom+6;if(y+h>innerHeight-10)y=Math.max(10,r.top-h-6);P.style.left=x+'px';P.style.top=y+'px'}
-function renderPick(){if(!pickCode)return;const c=pickCode,nm=nameMap()[c]?.name||'';
- $('wPick').innerHTML=`<div class="pkh"><b>加入自選股</b><span>${esc(nm)} ${esc(c)}</span><button class="ghost pkx" data-pk="close" aria-label="關閉">✕</button></div>
- <p class="note pkn">點選要放進哪個組合（可以多選，再點一次取消）</p>
- <div class="pkl">${prefs.groups.map((g,i)=>{const on=g.codes.includes(c);return`<button class="pki${on?' on':''}" data-pk="${i}" aria-pressed="${on}"><i>${on?'✓':''}</i><span>${esc(g.name)}</span><small>${g.codes.length} 檔</small></button>`}).join('')}</div>
+function renderPick(){if(!pickCode)return;const cs=pickCode,bulk=cs.length>1,c=cs[0],nm=nameMap()[c]?.name||'';
+ const has=g=>cs.every(x=>g.codes.includes(x));
+ $('wPick').innerHTML=`<div class="pkh"><b>${bulk?'整組加入':'加入自選股'}</b><span>${bulk?`「${esc(G().name)}」全部 ${cs.length} 檔`:esc(nm)+' '+esc(c)}</span><button class="ghost pkx" data-pk="close" aria-label="關閉">✕</button></div>
+ <p class="note pkn">${bulk?'點選要把這些股票全部加進哪個組合（已經有的不會重複）':'點選要放進哪個組合（可以多選，再點一次取消）'}</p>
+ <div class="pkl">${prefs.groups.map((g,i)=>{const on=has(g);return`<div class="pkr"><button class="pki${on?' on':''}" data-pk="${i}" aria-pressed="${on}"><i>${on?'✓':''}</i><span>${esc(g.name)}</span><small>${bulk&&!on?`差 ${cs.filter(x=>!g.codes.includes(x)).length} 檔・`:''}${g.codes.length} 檔</small></button><button class="ghost pkdel" data-pkdel="${i}" ${prefs.groups.length<2?'disabled':''} title="刪除這個組合" aria-label="刪除組合 ${esc(g.name)}">✕</button></div>`}).join('')}</div>
  <div class="pknew"><input id="pkName" maxlength="20" placeholder="新組合，例如 長期投資、短線" aria-label="新組合名稱"><button data-pk="new">＋ 新增並加入</button></div>
  <button class="pri pkdone" data-pk="close">完成</button>`;placePick()}
-$('wPick').onclick=e=>{const b=e.target.closest('[data-pk]');if(!b)return;const k=b.dataset.pk,c=pickCode;
+$('wPick').onclick=e=>{const d=e.target.closest('[data-pkdel]');if(d){const i=+d.dataset.pkdel,g=prefs.groups[i];if(!g||prefs.groups.length<2)return;const gi=prefs.gi;prefs.groups.splice(i,1);if(prefs.gi>=i)prefs.gi=Math.max(0,prefs.gi-(prefs.gi>i||prefs.gi===prefs.groups.length?1:0));
+  saveW();renderWatch();renderPick();refreshPick();toast(`已刪除組合「${g.name}」`,()=>{prefs.groups.splice(i,0,g);prefs.gi=gi;saveW();renderWatch();renderPick();refreshPick()});return}
+ const b=e.target.closest('[data-pk]');if(!b)return;const k=b.dataset.pk,cs=pickCode,c=cs[0],bulk=cs.length>1;
  if(k==='close')return closePick();
  if(k==='new'){const v=$('pkName').value.trim().slice(0,20);if(!v){$('pkName').focus();return toast('請先輸入組合名稱')}
-  let g=prefs.groups.find(x=>x.name===v);if(!g){g={name:v,codes:[]};prefs.groups.push(g)}if(!g.codes.includes(c))g.codes.push(c);toast(`已建立「${v}」並加入 ${c}`)}
+  let g=prefs.groups.find(x=>x.name===v);if(!g){g={name:v,codes:[]};prefs.groups.push(g)}cs.forEach(x=>{if(!g.codes.includes(x))g.codes.push(x)});toast(`已建立「${v}」並加入 ${bulk?cs.length+' 檔':c}`)}
+ else if(bulk){const g=prefs.groups[+k];if(!g)return;const miss=cs.filter(x=>!g.codes.includes(x));if(!miss.length){toast(`已經全部在「${g.name}」裡`);return}g.codes.push(...miss);toast(`已把 ${miss.length} 檔加入「${g.name}」`)}
  else{const g=prefs.groups[+k];if(!g)return;const i=g.codes.indexOf(c);if(i<0){g.codes.push(c);toast(`已加入「${g.name}」`)}else{g.codes.splice(i,1);toast(`已從「${g.name}」移除 ${c}`)}}
  saveW();renderWatch();renderPick();refreshPick()};
 $('wPick').onkeydown=e=>{if(e.key==='Escape')closePick();if(e.key==='Enter'&&e.target.id==='pkName')$('wPick').querySelector('[data-pk=new]').click()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-wpick]');if(b){e.preventDefault();openPick(b.dataset.wpick,b);return}
- if(!$('wPick').hidden&&!e.target.closest('#wPick')&&!e.target.closest('#watchBtn')&&document.contains(e.target))closePick()});
+ if(!$('wPick').hidden&&!e.target.closest('#wPick')&&!e.target.closest('#watchBtn')&&!e.target.closest('#wAll')&&document.contains(e.target))closePick()});
 addEventListener('resize',placePick);addEventListener('scroll',()=>{if(!$('wPick').hidden&&!$('wPick').classList.contains('sheet'))placePick()},{passive:true});
 
 let wSort='custom',wDir=1,wEdit=null;
@@ -570,6 +580,16 @@ function addW(q){
 }
 $('wAdd').onclick=()=>addW($('wq').value);
 $('wq').onkeydown=e=>{if(e.key==='Enter')addW($('wq').value)};
+/* 自選股表格：欄位自由顯示/隱藏（第 1、2 欄與操作欄固定） */
+function applyCols(){const h=(prefs.wHide||[]).filter(i=>i>=2&&i<W_COLS.length-1);let st=$('wColCss');if(!st){st=document.createElement('style');st.id='wColCss';document.head.appendChild(st)}
+ st.textContent=h.map(i=>`.wt th:nth-child(${i+1}),.wt tr.wrow td:nth-child(${i+1})`).join(',')+(h.length?'{display:none}':'');
+ const b=$('wColBox');if(b&&!b.hidden)renderCols()}
+function renderCols(){const h=prefs.wHide||[];$('wColBox').innerHTML=`<b>要顯示的欄位</b>${W_COLS.map(([,t],i)=>i<2||i===W_COLS.length-1?'':`<label><input type="checkbox" data-col="${i}" ${h.includes(i)?'':'checked'}>${t.replace(/<br>/g,'')}</label>`).join('')}<button class="ghost" id="wColAll">全部顯示</button><button class="pri" id="wColDone">完成</button>`}
+$('wCols').onclick=()=>{const b=$('wColBox');b.hidden=!b.hidden;if(!b.hidden)renderCols()};
+$('wColBox').onchange=e=>{const i=+e.target.dataset.col;if(!(i>=0))return;const h=new Set(prefs.wHide||[]);e.target.checked?h.delete(i):h.add(i);prefs.wHide=[...h];savePrefs();applyCols()};
+$('wColBox').onclick=e=>{if(e.target.id==='wColAll'){prefs.wHide=[];savePrefs();applyCols();renderCols()}if(e.target.id==='wColDone')$('wColBox').hidden=true};
+applyCols();
+$('wAll').onclick=e=>{const cs=W().slice();if(cs.length<2)return toast('這個組合的股票不到 2 檔，直接用每列的 ★ 加入就好');openPick(cs,e.currentTarget)};
 $('wRen').onclick=()=>{wEdit='ren';renderWL();$('wName').value=G().name;$('wName').focus();$('wName').select()};
 $('wCancel').onclick=()=>{wEdit=null;renderWL()};
 function saveName(){const v=$('wName').value.trim().slice(0,20);if(!v){$('wName').focus();return}
@@ -606,11 +626,13 @@ async function renderPort(){
  const rows=Object.values(H).filter(h=>h.qty>0).map(h=>{const p=priceOf(h.code)??h.cost/h.qty,mv=p*h.qty,pl=mv-h.cost;return Object.assign(h,{p,mv,pl,ret:pl/h.cost,avg:h.cost/h.qty})}).sort((a,b)=>b.mv-a.mv);
  const mv=rows.reduce((a,h)=>a+h.mv,0),cost=rows.reduce((a,h)=>a+h.cost,0),pl=mv-cost;
  $('pSum').innerHTML=[['總市值',fmt(mv)],['總成本',fmt(cost)],['未實現損益',`<span class="${cls(pl)}">${pl>0?'+':''}${fmt(pl)}</span>`],['報酬率',`<span class="${cls(pl)}">${pct(cost?pl/cost:0,2)}</span>`],['已實現損益',`<span class="${cls(realized)}">${realized>0?'+':''}${fmt(realized)}</span>`],['持股檔數',rows.length]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
- $('hold').innerHTML='<thead><tr><th>股票</th><th>股數</th><th>均價</th><th>現價</th><th>市值</th><th>損益</th><th>報酬率</th></tr></thead><tbody>'+(rows.map(h=>`<tr><td><b>${esc(h.code)}</b> ${esc(h.name)} <button class="hpick${inG(h.code).length?' in':''}" data-wpick="${esc(h.code)}" title="加入自選股" aria-label="${esc(h.code)} 加入自選股">${inG(h.code).length?'★':'☆'}</button></td><td>${fmt(h.qty)}</td><td>${fmt(h.avg,2)}</td><td><input class="pxedit" type="number" step="0.01" data-c="${esc(h.code)}" value="${+h.p.toFixed(2)}" aria-label="${esc(h.code)} 現價" ${demo?'disabled':''}></td><td>${fmt(h.mv)}</td><td class="${cls(h.pl)}">${h.pl>0?'+':''}${fmt(h.pl)}</td><td class="${cls(h.ret)}">${pct(h.ret,2)}</td></tr>`).join('')||'<tr><td colspan="7">目前沒有持股</td></tr>')+'</tbody>';
+ $('hold').innerHTML='<thead><tr><th>股票</th><th>股數</th><th>均價</th><th>現價</th><th>市值</th><th>損益</th><th>報酬率</th><th></th></tr></thead><tbody>'+(rows.map(h=>`<tr><td><b>${esc(h.code)}</b> ${esc(h.name)} <button class="hpick${inG(h.code).length?' in':''}" data-wpick="${esc(h.code)}" title="加入自選股" aria-label="${esc(h.code)} 加入自選股">${inG(h.code).length?'★':'☆'}</button></td><td>${fmt(h.qty)}</td><td>${fmt(h.avg,2)}</td><td><input class="pxedit" type="number" step="0.01" data-c="${esc(h.code)}" value="${+h.p.toFixed(2)}" aria-label="${esc(h.code)} 現價" ${demo?'disabled':''}></td><td>${fmt(h.mv)}</td><td class="${cls(h.pl)}">${h.pl>0?'+':''}${fmt(h.pl)}</td><td class="${cls(h.ret)}">${pct(h.ret,2)}</td><td>${demo?'':`<button class="del" data-hdel="${esc(h.code)}" aria-label="刪除 ${esc(h.code)} 這檔持股">刪除</button>`}</td></tr>`).join('')||'<tr><td colspan="7">目前沒有持股</td></tr>')+'</tbody>';
  $('alloc').innerHTML=rows.map(h=>`<div><span>${esc(h.name)}</span><i style="width:${h.mv/mv*100}%"></i><span class="num" style="text-align:end">${(h.mv/mv*100).toFixed(1)}%</span></div>`).join('')||'<p class="note">還沒有持股。</p>';
  $('log').innerHTML='<thead><tr><th>日期</th><th>股票</th><th>買賣</th><th>股數</th><th>成交價</th><th>費用＋稅</th><th></th></tr></thead><tbody>'+list.slice().reverse().map(t=>{const amt=t.qty*t.px,f=fee(amt,t.disc??prefs.disc)+(t.side==='sell'?tax(amt,t.code):0);return`<tr><td>${esc(t.date)}</td><td>${esc(t.code)} ${esc(nameOf(t.code,t))}</td><td class="${t.side==='buy'?'up':'dn'}">${t.side==='buy'?'買進':'賣出'}</td><td>${fmt(t.qty)}</td><td>${fmt(t.px,2)}</td><td>${fmt(f)}</td><td>${demo?'':`<button class="del" data-id="${esc(t.id)}">刪除</button>`}</td></tr>`}).join('')+'</tbody>';
 }
 $('hold').onchange=e=>{const i=e.target.closest('.pxedit');if(!i)return;const v=parseFloat(i.value);if(v>0)prefs.prices[i.dataset.c]=v;else delete prefs.prices[i.dataset.c];savePrefs();renderPort()};
+$('hold').onclick=e=>{const b=e.target.closest('[data-hdel]');if(!b)return;const c=b.dataset.hdel,old=trades.slice(),n=old.filter(t=>t.code===c).length;
+ trades=trades.filter(t=>t.code!==c);saveAll();renderPort();toast(`已刪除 ${nameOf(c)} 的持股（${n} 筆交易）`,()=>{trades=old;saveAll();renderPort()})};
 $('log').onclick=e=>{const b=e.target.closest('.del');if(b)delTrade(b.dataset.id)};
 $('tCode').onchange=async()=>{const c=findCode($('tCode').value);$('tCode').value=c||'';if(c&&nameMap()[c])await getStock(c);const p=priceOf(c);if(p&&!$('tPx').value)$('tPx').value=p};
 $('tf').onsubmit=e=>{e.preventDefault();
@@ -678,7 +700,17 @@ function route(){const v=['stock','signal','portfolio','watchlist'].includes(loc
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL()}
 addEventListener('hashchange',route);route();
-function renderAll(){renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
+/* 上方分頁名稱可自己改 */
+const NAV_DEF=Object.fromEntries([...document.querySelectorAll('header nav a')].map(a=>[a.dataset.n,a.textContent]));
+function applyNav(){const n=prefs.navNames||{};document.querySelectorAll('header nav a').forEach(a=>a.textContent=(n[a.dataset.n]||'').trim()||NAV_DEF[a.dataset.n]);setHH&&setHH()}
+function renderNavBox(){const n=prefs.navNames||{};$('navBox').innerHTML=`<b>修改上方分頁名稱</b><div class="navf">${Object.entries(NAV_DEF).map(([k,d])=>`<label>${esc(d)}<input data-nav="${k}" maxlength="8" value="${esc(n[k]||'')}" placeholder="${esc(d)}"></label>`).join('')}</div><div class="navb"><button class="pri" id="navSave">儲存</button><button id="navReset">恢復預設</button><button class="ghost" id="navCancel">取消</button></div><p class="note">留白就用原本的名稱；最多 8 個字。</p>`}
+$('navEdit').onclick=()=>{const b=$('navBox');b.hidden=!b.hidden;if(!b.hidden){renderNavBox();b.querySelector('input').focus()}};
+$('navBox').onclick=e=>{const id=e.target.id;if(id==='navCancel'){$('navBox').hidden=true}
+ if(id==='navReset'){prefs.navNames={};savePrefs();applyNav();renderNavBox();toast('分頁名稱已恢復預設')}
+ if(id==='navSave'){const n={};$('navBox').querySelectorAll('[data-nav]').forEach(i=>{const v=i.value.trim().slice(0,8);if(v)n[i.dataset.nav]=v});prefs.navNames=n;savePrefs();applyNav();$('navBox').hidden=true;toast('分頁名稱已更新')}};
+$('navBox').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.nav)$('navSave').click();if(e.key==='Escape')$('navBox').hidden=true};
+function renderAll(){applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
 (async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(W()[0]||'2330');await showSignal('2330')}renderPort()})();
 const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');setHH();addEventListener('resize',setHH);
+applyNav();
 }

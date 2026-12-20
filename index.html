@@ -127,7 +127,7 @@ form.trade label{font-size:13px;color:var(--mut);display:grid;gap:4px}
 .del{min-height:36px;padding:0 10px;font-size:13px;background:transparent}
 .pxedit{width:6.5em;min-height:36px;text-align:end;padding:0 6px}
 footer{max-width:1200px;margin:8px auto 0;padding:16px 0 40px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);width:calc(100% - 40px)}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;box-shadow:0 8px 24px var(--shc);font-size:14px;display:none;gap:12px;align-items:center;z-index:9}
+.toast{z-index:30!important;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;box-shadow:0 8px 24px var(--shc);font-size:14px;display:none;gap:12px;align-items:center;z-index:9}
 .toast button{min-height:32px;background:transparent;color:inherit;border-color:currentColor}
 @media(max-width:700px){.hero,.verdict{grid-template-columns:1fr}.px{text-align:start}nav{margin-inline-start:0;width:100%}nav a{flex:1;justify-content:center;padding:8px 6px}main{padding:16px 14px}.panel{padding:16px}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
@@ -246,6 +246,12 @@ svg text{font-size:12px}
 .wa button:disabled{opacity:.3;cursor:default}
 .wmiss{font-size:14px;color:var(--mut);text-align:start!important}.wmiss button{min-height:32px;font-size:14px;margin-inline-start:8px}
 .wempty{padding:16px 4px}
+.wcolbox{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--zone);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:14px}
+.wcolbox label{display:flex;gap:6px;align-items:center}.wcolbox input{min-height:auto;width:18px;height:18px}.wcolbox button{min-height:34px;font-size:14px}
+.navedit{min-height:34px;font-size:13px;padding:0 10px;color:var(--mut);border-color:transparent}
+.navbox b{display:block;margin-bottom:8px}.navf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.navf label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.navb{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.wnote{margin-top:12px}.wnote summary{cursor:pointer;font-weight:600;font-size:14px;min-height:28px}.wnote ul{margin:6px 0 0;padding-inline-start:1.2em;display:grid;gap:4px}.wnote li b{color:var(--ink)}
 /* 加入自選選單 */
 #watchBtn.in,.vpick.in{color:#e0a100}
 .wpick{position:fixed;z-index:20;width:300px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.22);padding:14px}
@@ -260,6 +266,7 @@ svg text{font-size:12px}
 .pki span{flex:1}.pki small{color:var(--mut);font-size:12px}
 .pknew{display:flex;gap:6px;margin-top:10px}.pknew input{flex:1;min-width:0;font-size:15px}.pknew button{font-size:14px;padding:0 10px;white-space:nowrap}
 .pkdone{width:100%;margin-top:10px}
+.pkr{display:flex;gap:4px}.pkr .pki{flex:1;min-width:0}.pkdel{min-width:40px;padding:0;color:var(--mut);border-color:transparent}.pkdel:hover{color:var(--up)}.pkdel:disabled{opacity:.25}
 .vpick{margin-top:14px;background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.45);min-height:40px}
 .vpick:hover{background:rgba(255,255,255,.26)}.vpick.in{color:#ffe08a}
 .hpick{min-height:30px;min-width:30px;padding:0 6px;font-size:16px;line-height:1;background:transparent;border-color:transparent;color:var(--mut)}
@@ -271,10 +278,12 @@ svg text{font-size:12px}
 <body>
 <header><div class="bar">
 <h1>Snowball <span>投資研究站</span></h1>
+<button class="ghost navedit" id="navEdit" title="修改分頁名稱" aria-label="修改分頁名稱">✎ 分頁名稱</button>
 <nav><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a></nav>
 </div></header>
 
 <main>
+<div id="navBox" class="banner navbox" hidden></div>
 <p class="src">資料來源：<b id="srcTag">FinMind</b> <span id="srcNote">讀取中…</span></p>
 <div id="loadErr" class="err" hidden></div>
 
@@ -355,7 +364,7 @@ svg text{font-size:12px}
 <div id="demoBanner" class="banner" hidden>目前顯示的是範例持股。記下你的第一筆交易後，就會換成你自己的資料。</div>
 <div class="stats" id="pSum"></div>
 <div class="grid2">
-<div class="panel"><h3>持股明細</h3><div class="scroll"><table class="stack" id="hold"></table></div><p class="note">現價用最新收盤價；不在追蹤清單的股票可以自己填。</p></div>
+<div class="panel"><h3>持股明細</h3><div class="scroll"><table class="stack" id="hold"></table></div><p class="note">現價用最新收盤價；不在追蹤清單的股票可以自己填。按「刪除」會移除這檔的所有交易紀錄，刪錯可以按「復原」。</p></div>
 <div class="panel"><h3>資產配置</h3><div class="alloc" id="alloc"></div></div>
 </div>
 <div class="panel zone">
@@ -384,9 +393,21 @@ svg text{font-size:12px}
 <div class="panel">
 <div class="whead"><h3 id="wTitle"></h3><span class="note" id="wSum"></span>
 <div class="wtools"><label class="note">排序 <select id="wSort"><option value="custom">自訂順序</option><option value="rank">排名</option><option value="chg">漲跌幅</option><option value="score">總分</option><option value="px">股價</option><option value="pez">本益比位階</option><option value="yld">殖利率</option><option value="mom">獲利動能</option><option value="ach">月營收達成率</option></select></label>
-<button class="ghost" id="wRen">重新命名</button><button class="ghost" id="wDel">刪除組合</button></div></div>
+<button class="ghost" id="wCols">欄位</button><button class="ghost" id="wAll">整組加入其他組合</button><button class="ghost" id="wRen">重新命名</button><button class="ghost" id="wDel">刪除組合</button></div></div>
+<div id="wColBox" class="wcolbox" hidden></div>
 <div id="wList" class="wlist"></div>
-<p class="note">點任一檔看完整個股研究；點欄位標題可排序。股價、漲跌幅是最近一個交易日盤後資料，股價紅底＝漲停、綠底＝跌停。<b>總分</b>和「買賣訊號」頁同一套規則（70 以上建議買進、45–69 中立、30–44 建議賣出），<b>排名</b>是組合內依總分排序。<b>本益比位階</b>＝目前本益比距離近五年平均幾個標準差（大於 1 昂貴、小於 −1 便宜）。<b>殖利率</b>用近一年現金股利計算。<b>獲利動能</b>＝近四季 EPS 比前四季的成長率。<b>推估 EPS／營收</b>的箭頭：紅色向上＝本站推估今年（明年）比去年（今年）成長、綠色向下＝衰退。<b>月營收達成率</b>＝最新月營收 ÷ 本站推估值（去年同月 × 推估成長率）；105 以上優於預期、95 以下低於預期。推估都是用過去成長率外推，不是法人預估。自選清單存在這個瀏覽器，有設定雲端同步時會跟著同步。</p>
+<details class="wnote" open><summary>欄位說明</summary>
+<ul class="note">
+<li><b>操作</b>：點任一檔看個股研究；點欄位標題排序；「欄位」可隱藏不想看的欄。</li>
+<li><b>股價、漲跌幅</b>：最近一個交易日盤後資料。紅底＝漲停，綠底＝跌停。</li>
+<li><b>總分、排名</b>：和「買賣訊號」同一套規則。70 以上買進、45–69 中立、30–44 賣出；排名依組合內總分。</li>
+<li><b>本益比位階</b>：目前本益比離近五年平均幾個標準差。大於 1 偏貴，小於 −1 偏便宜。</li>
+<li><b>殖利率</b>：近一年現金股利 ÷ 股價。</li>
+<li><b>獲利動能</b>：近四季 EPS 比前四季成長多少。</li>
+<li><b>推估 EPS／營收</b>：紅色↑＝推估成長，綠色↓＝推估衰退（今年比去年、明年比今年）。</li>
+<li><b>月營收達成率</b>：最新月營收 ÷ 推估值。105 以上優於預期，95 以下低於預期。</li>
+<li><b>提醒</b>：推估是用過去成長率外推，不是法人預估。自選清單存在這個瀏覽器，有設定雲端同步時會跟著同步。</li>
+</ul></details>
 </div>
 </section>
 </main>
