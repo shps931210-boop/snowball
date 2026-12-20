@@ -357,6 +357,8 @@ $('q').onkeydown=e=>{if(e.key==='Enter')showStock($('q').value)};
 
 /* ---------- 買賣訊號 ---------- */
 const VERD=[[70,'建議買進','#c4001f','估值、成長與技術面多數偏多，條件對買方有利。'],[45,'中立','#5d667a','多空因素互相抵銷，可以觀望或續抱，等更明確的訊號。'],[30,'建議賣出','#0a7a42','偏空因素居多，持有者可考慮減碼或設好停損。'],[-1,'不值得投資','#0b3d26','估值偏貴且基本面、籌碼同時轉弱，風險大於報酬。']];
+// 總分圓球顏色：70 分以上紅、50–69 黃、50 以下綠
+const ballC=s=>{s=Math.round(s);return s>=70?'#e0303f':s>=50?'#e6a817':'#1f9a5c'};
 let sigCode=null;
 function sigCalc(s,code){
  const c=s.price.c,n=c.length,last=c[n-1],p=s.per||{},a=annual(s);
@@ -566,7 +568,7 @@ async function renderWL(){
   <td class="wn">${candle(...r.k)}<div><b>${esc(r.s.name)}</b><span>${esc(r.c)}${r.s.etf?'・ETF':''}</span></div></td>
   <td class="num wpx"><span class="${lim||cls(r.ch)}">${fmt(R.last,pxd(R.last))}</span></td>
   <td class="num wch ${cls(r.ch)}"><b>${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.ch),pxd(R.last))}</b><span>${pct(r.chp,2)}</span></td>
-  <td><span class="whex" style="--sc:${R.color}" title="${R.label}"><b class="num">${R.score}</b></span></td>
+  <td><span class="whex" style="--sc:${ballC(R.score)}" title="${R.label}"><b class="num">${R.score}</b></span></td>
   <td><span class="wpe ${pz.k}">${pz.t}${pz.z==null?'':' '+fmt(pz.z,2)}</span></td>
   <td class="num wy">${r.yl?fmt(r.yl,2):'—'}</td>
   <td>${mom}</td>
@@ -815,7 +817,7 @@ let mkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if
 let HS={more:{}},homeRows=null;
 const med=i=>`<span class="hmed${i<3?' m'+(i+1):''}">${i+1}</span>`;
 const zTag=z=>{if(z==null)return'<span class="hz" style="color:var(--mut)">無法判斷</span>';const k=stZone(z),c=ZN[k][1];return`<span class="hz" style="color:${c};border-color:${c};background:color-mix(in srgb,${c} 14%,transparent)">${ZN[k][0]}</span>`};
-const hex=R=>`<span class="whex" style="--sc:${R.color}" title="${R.label}"><b class="num">${R.score}</b></span>`;
+const hex=R=>`<span class="whex" style="--sc:${ballC(R.score)}" title="${R.label}"><b class="num">${R.score}</b></span>`;
 function spark(c,up){const a=c.slice(-20),lo=Math.min(...a),hi=Math.max(...a),W=120,H=44,x=i=>(i/(a.length-1)*W).toFixed(1),y=v=>(H-3-(hi>lo?(v-lo)/(hi-lo):.5)*(H-6)).toFixed(1);
  const pts=a.map((v,i)=>x(i)+','+y(v)).join(' '),col=up?'var(--up)':'var(--dn)';
  return`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${H} ${pts} ${W},${H}" fill="${col}" opacity=".12"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
@@ -866,7 +868,7 @@ async function grScores(){if(grScore)return grScore;await idxReady;
  grScore=Object.fromEntries(homeRows.map(r=>[r.c,r]));return grScore}
 const gArrow=(v,d=2)=>v==null||!isFinite(v)?'<span class="gna">—</span>':`<span class="${cls(v)}">${v>0?'▲':v<0?'▼':''}${fmt(Math.abs(v),d)}%</span>`;
 const gZ=z=>{if(z==null)return'<span class="gna">—</span>';const k=stZone(z),c=ZN[k][1];return`<span class="gz" style="color:${c};border-color:${c};background:color-mix(in srgb,${c} 14%,transparent)">${ZN[k][0]} ${z>0?'+':''}${z.toFixed(2)}</span>`};
-const scColor=s=>VERD.find(v=>s>=v[0])[2];
+const scColor=s=>ballC(s);
 const gHex=(s,t)=>s==null?'<span class="gna">—</span>':`<span class="whex" style="--sc:${scColor(s)}" title="${esc(t||'總分')}"><b class="num">${Math.round(s)}</b></span>`;
 // 族群的平均總分、今年獲利提升（只算有追蹤的成分股）
 function gExtra(g){const S=grScore||{},rs=g.members.map(m=>S[m[0]]).filter(Boolean);
