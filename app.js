@@ -426,12 +426,22 @@ function fixGroups(){
  prefs.groups.forEach(g=>{g.codes=Array.isArray(g.codes)?g.codes:[];g.name=g.name||'未命名'});
  prefs.gi=clamp(prefs.gi|0,0,prefs.groups.length-1);
 }
-fixGroups();
+// 一次性加入的自選組合（每個 id 只加一次；之後刪掉或改名都不會再自己跑回來）
+const SEED_GROUPS=[{id:'rank-20261220',name:'排行清單 12/20',codes:['2464','2395','2049','3044','6672','4576','2454','2330','6213','8996','8299','3105','3665','6669','3231','6446','2368','2382','1815','3017','3533','2324','2308','5289','2408','7822']}];
+const SEED_NAMES={2464:'盟立',2395:'研華',2049:'上銀',3044:'健鼎',6672:'騰輝電子-KY',4576:'大銀微系統',2454:'聯發科',2330:'台積電',6213:'聯茂',8996:'高力',8299:'群聯',3105:'穩懋',3665:'貿聯-KY',6669:'緯穎',3231:'緯創',6446:'藥華藥',2368:'金像電',2382:'廣達',1815:'富喬',3017:'奇鋐',3533:'嘉澤',2324:'仁寶',2308:'台達電',5289:'宜鼎',2408:'南亞科',7822:'倍利科'};
+function seedGroups(){
+ const done=Array.isArray(prefs.seeded)?prefs.seeded:[];let added=false;
+ for(const sg of SEED_GROUPS){if(done.includes(sg.id))continue;
+  if(!prefs.groups.some(g=>g.name===sg.name)){prefs.groups.push({name:sg.name,codes:sg.codes.slice()});prefs.gi=prefs.groups.length-1}
+  done.push(sg.id);added=true}
+ if(added){prefs.seeded=done;savePrefs()}
+}
+fixGroups();seedGroups();
 const G=()=>prefs.groups[prefs.gi];
 const W=()=>G().codes;
 const saveW=()=>{prefs.watch=W().slice();savePrefs()};
 function renderWatch(){
- fixGroups();const nm=nameMap();
+ fixGroups();seedGroups();const nm=nameMap();
  $('watch').innerHTML=W().map(c=>`<button data-c="${esc(c)}" class="${cur&&cur.code===c?'on':''}">${esc(c)} ${esc(nm[c]?.name||'')}</button>`).join('');
  $('watchBtn').textContent=cur&&W().includes(cur.code)?'－ 移出自選':'＋ 加入自選';
  $('watchBtn').title='自選組合：'+G().name;
@@ -440,9 +450,27 @@ function renderWatch(){
 $('watch').onclick=e=>{const b=e.target.closest('button');if(b)showStock(b.dataset.c)};
 $('watchBtn').onclick=()=>{if(!cur)return;const c=cur.code,g=G();if(g.codes.includes(c)){g.codes=g.codes.filter(x=>x!==c);toast(`已從「${g.name}」移除 ${c}`)}else{g.codes.push(c);toast(`已加入「${g.name}」`)}saveW();renderWatch()};
 
-let wSort='custom',wEdit=null;
-const spark=c=>{const v=c.slice(-66),lo=Math.min(...v),hi=Math.max(...v),W_=96,H=30,sc=i=>(i/(v.length-1)*W_).toFixed(1),sy=x=>(H-2-(x-lo)/((hi-lo)||1)*(H-4)).toFixed(1);
- const col=v.at(-1)>=v[0]?'var(--up)':'var(--dn)';return`<svg class="wsp" viewBox="0 0 ${W_} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${v.map((x,i)=>sc(i)+','+sy(x)).join(' ')}"/></svg>`};
+let wSort='custom',wDir=1,wEdit=null;
+// 當天 K 棒（以昨收 ±10% 為上下界）
+const candle=(o,h,l,c,pc)=>{const H=36,y=x=>(H/2-(x/pc-1)*(H/2)/.1).toFixed(1),col=c>=o?'var(--up)':'var(--dn)',t=Math.min(+y(o),+y(c)),bh=Math.max(1.5,Math.abs(y(o)-y(c)));
+ return`<svg class="wk" viewBox="0 0 10 ${H}" aria-hidden="true"><line x1="5" x2="5" y1="${y(h)}" y2="${y(l)}" stroke="${col}" stroke-width="1.2"/><rect x="1.5" y="${t}" width="7" height="${bh.toFixed(1)}" fill="${col}"/></svg>`};
+const arrow=(g,lab)=>g==null?`<span class="war na">${lab}</span>`:`<span class="war ${g>=0?'u':'d'}" title="${lab}推估${g>=0?'成長':'衰退'} ${pct(g,1)}">${lab}</span>`;
+// 本益比位階：目前本益比距離近五年平均幾個標準差（標準差由 20%／80% 分位數估算）
+function peZone(p,etf){if(etf||!p||!p.pe||!p.peAvg||!(p.peHi>p.peLo))return{z:null,t:'無法判斷',k:'na'};
+ const z=(p.pe-p.peAvg)/((p.peHi-p.peLo)/1.683);return{z,t:z>1?'昂貴':z<-1?'便宜':'合理',k:z>1?'hi':z<-1?'lo':'ok'}}
+function wCalc(s,c){
+ const R=sigCalc(s,c),P=s.price,n=R.n,pc=P.c[n-2],ch=R.last-pc,chp=ch/pc,a=R.a,Y=new Date().getFullYear(),p=s.per||{};
+ const yr=y=>a?.rows.find(r=>r.y===y);const y0=yr(Y-1),y1=yr(Y),y2=yr(Y+1);
+ const g=(x,b,k)=>x&&b&&b[k]>0?x[k]/b[k]-1:null;
+ let mom=null;if(s.eps&&s.eps.length>=8){const ev=s.eps.map(x=>x[1]),t4=ev.slice(-4).reduce((x,y)=>x+y,0),p4=ev.slice(-8,-4).reduce((x,y)=>x+y,0);if(p4>0)mom=t4/p4-1}
+ let ach=null,hi=false,am=null;
+ if(s.rev&&s.rev.length>=13&&a){const [k,v]=s.rev.at(-1),py=Object.fromEntries(s.rev)[(+k.slice(0,4)-1)+k.slice(4)];if(py)ach=v/(py*(1+a.gR))*100;am=+k.slice(5);hi=v>=Math.max(...s.rev.map(x=>x[1]))}
+ return{c,s,R,ch,chp,pez:peZone(p,s.etf),yl:s.etf?(s.etfDiv?s.etfDiv/R.last*100:null):p.yield,mom,
+  eE:[g(y1,y0,'eps'),g(y2,y1,'eps')],eR:[g(y1,y0,'rev'),g(y2,y1,'rev')],ach,am,hi,d:P.d[n-1],
+  k:[P.o[n-1],P.h[n-1],P.l[n-1],R.last,pc]}
+}
+const W_KEYS={rank:r=>-r.R.score,px:r=>r.R.last,chg:r=>r.chp,score:r=>r.R.score,pez:r=>r.pez.z,yld:r=>r.yl,mom:r=>r.mom,ach:r=>r.ach};
+const W_COLS=[['rank','排名'],[null,'股票名稱'],['px','股價'],['chg','漲跌幅'],['score','總分'],['pez','本益比<br>位階'],['yld','殖利率<br>(%)'],['mom','獲利動能(%)'],[null,'推估EPS<br>(今年/明年)'],[null,'推估營收<br>(今年/明年)'],['ach','月營收<br>達成率(%)'],[null,'產業'],[null,'']];
 async function renderWL(){
  const box=$('wList');if(!box)return;
  const g=G(),nm=nameMap();
@@ -451,28 +479,43 @@ async function renderWL(){
  $('wq').placeholder=`輸入代號或名稱，加入「${g.name}」`;
  $('wDel').hidden=prefs.groups.length<2;
  $('wEditBox').hidden=!wEdit;
+ $('wSort').value=wSort;
  if(wEdit){$('wEditLab').textContent=wEdit==='new'?'新組合名稱':'組合新名稱';$('wName').placeholder=wEdit==='new'?'例如 半導體、存股、觀察中':g.name}
  const codes=g.codes.slice();
  if(!codes.length){box.innerHTML='<p class="note wempty">這個組合還沒有股票。在上面輸入代號或名稱（例如 2330、台積電），按「加入」就會出現在這裡。</p>';$('wSum').textContent='';return}
  const data=await Promise.all(codes.map(getStock));
  if(G()!==g)return;
- const rows=codes.map((c,i)=>{const s=data[i];if(!s)return{c,s:null};const R=sigCalc(s,c),pc=s.price.c,ch=R.last-pc[R.n-2],p=s.per||{};
-  return{c,s,R,ch,chp:ch/pc[R.n-2],v:s.price.v[R.n-1],pe:s.etf?null:p.pe,yl:s.etf?(s.etfDiv?s.etfDiv/R.last*100:null):p.yield,d:s.price.d[R.n-1]}});
- const ok=rows.filter(r=>r.s),key={chg:r=>r.chp,score:r=>r.R.score,vol:r=>r.v,yld:r=>r.yl??-1}[wSort];
- const list=key?ok.slice().sort((a,b)=>key(b)-key(a)).concat(rows.filter(r=>!r.s)):rows;
+ const rows=codes.map((c,i)=>data[i]?wCalc(data[i],c):{c,s:null});
+ const ok=rows.filter(r=>r.s);
+ // 排名：組合內依總分高低，同分同名次
+ const sc=ok.map(r=>r.R.score).sort((x,y)=>y-x);ok.forEach(r=>r.rank=sc.indexOf(r.R.score)+1);
+ const key=W_KEYS[wSort];
+ const list=key?ok.slice().sort((a,b)=>{const x=key(a),y=key(b);if(x==null)return 1;if(y==null)return -1;return (wSort==='rank'?-1:1)*wDir*(y-x)}).concat(rows.filter(r=>!r.s)):rows;
  const up=ok.filter(r=>r.ch>0).length,dn=ok.filter(r=>r.ch<0).length,lastD=ok.map(r=>r.d).sort().at(-1);
  $('wSum').innerHTML=ok.length?`${codes.length} 檔・上漲 <b class="up">${up}</b>・下跌 <b class="dn">${dn}</b>・平盤 ${ok.length-up-dn}${lastD?'・收盤日 '+esc(lastD):''}`:'';
  const cust=wSort==='custom';
- box.innerHTML=`<div class="wrow wh"><span>股票</span><span>近 3 月</span><span>收盤／漲跌</span><span>成交量</span><span>本益比</span><span>殖利率</span><span>訊號評分</span><span></span></div>`+list.map((r,i)=>{
-  const act=`<div class="wa">${cust?`<button data-up="${esc(r.c)}" ${i===0?'disabled':''} aria-label="往上移">↑</button><button data-dn="${esc(r.c)}" ${i===list.length-1?'disabled':''} aria-label="往下移">↓</button>`:''}<button data-rm="${esc(r.c)}" aria-label="移除 ${esc(r.c)}">✕</button></div>`;
-  if(!r.s){const pend=prefs.pending?.[r.c];return`<div class="wrow wna"><div class="wn"><b>${esc(nm[r.c]?.name||r.c)}</b><span>${esc(r.c)}</span></div><div class="wmiss">${pend?'資料抓取中，大約 5–10 分鐘後出現':`還不在追蹤清單，沒有資料 <button class="pri" data-add="${esc(r.c)}">加入追蹤</button>`}</div>${act}</div>`}
-  const R=r.R;return`<div class="wrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
-  <div class="wn"><b>${esc(r.s.name)}</b><span>${esc(r.c)}${r.s.etf?'・ETF':''}</span></div>
-  ${spark(R.c)}
-  <div class="wp num"><b class="${cls(r.ch)}">${fmt(R.last,pxd(R.last))}</b><span class="${cls(r.ch)}">${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.ch),pxd(R.last))}（${pct(r.chp,2)}）</span></div>
-  <div class="wm num"><span><i>成交量</i>${fmt(r.v)} 張</span><span><i>本益比</i>${r.pe?fmt(r.pe,1)+' 倍':'—'}</span><span><i>殖利率</i>${r.yl?fmt(r.yl,2)+'%':'—'}</span></div>
-  <div class="ws"><span class="sigp" style="--sc:${R.color}"><b class="num">${R.score}</b>${R.label}</span></div>
-  ${act}</div>`}).join('');
+ const head=`<tr>${W_COLS.map(([k,t])=>k?`<th><button class="wth${wSort===k?' on':''}" data-sort="${k}">${t}<i>${wSort===k?(wDir>0?(k==='rank'?'▲':'▼'):(k==='rank'?'▼':'▲')):'⇅'}</i></button></th>`:`<th>${t}</th>`).join('')}</tr>`;
+ const body=list.map((r,i)=>{
+  const act=`<td class="wa">${cust?`<button data-up="${esc(r.c)}" ${i===0?'disabled':''} aria-label="往上移">↑</button><button data-dn="${esc(r.c)}" ${i===list.length-1?'disabled':''} aria-label="往下移">↓</button>`:''}<button data-rm="${esc(r.c)}" aria-label="移除 ${esc(r.c)}">✕</button></td>`;
+  if(!r.s){const pend=prefs.pending?.[r.c];return`<tr class="wna"><td class="wr">—</td><td class="wn"><div><b>${esc(nm[r.c]?.name||SEED_NAMES[r.c]||r.c)}</b><span>${esc(r.c)}</span></div></td><td colspan="10" class="wmiss">${pend?'資料抓取中，大約 5–10 分鐘後出現':`還沒有資料（下次盤後更新會抓） <button class="pri" data-add="${esc(r.c)}">加入追蹤</button>`}</td>${act}</tr>`}
+  const R=r.R,lim=r.chp>=.095?'lu':r.chp<=-.095?'ld':'',pz=r.pez;
+  const mom=r.mom==null?'<span class="wbx na">—</span>':`<span class="wbx ${r.mom>=0?'u':'d'}">${r.mom>=0?'獲利擴大':'獲利衰退'} ${fmt(Math.abs(r.mom*100),1)}</span>`;
+  const ach=r.ach==null?'<span class="wbx na">—</span>':`${r.hi?'<em class="whi">↑ 月營收創新高</em>':''}<span class="wbx ${r.ach>=105?'u':r.ach<95?'d':'n'}" title="${r.am} 月營收 ÷ 推估值（去年同月 × 推估成長率）">${r.ach>=105?'優於預期':r.ach<95?'低於預期':'符合預期'} ${fmt(r.ach)}</span>`;
+  return`<tr class="wrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
+  <td class="wr num">${r.rank}</td>
+  <td class="wn">${candle(...r.k)}<div><b>${esc(r.s.name)}</b><span>${esc(r.c)}${r.s.etf?'・ETF':''}</span></div></td>
+  <td class="num wpx"><span class="${lim||cls(r.ch)}">${fmt(R.last,pxd(R.last))}</span></td>
+  <td class="num wch ${cls(r.ch)}"><b>${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.ch),pxd(R.last))}</b><span>${pct(r.chp,2)}</span></td>
+  <td><span class="whex" style="--sc:${R.color}" title="${R.label}"><b class="num">${R.score}</b></span></td>
+  <td><span class="wpe ${pz.k}">${pz.t}${pz.z==null?'':' '+fmt(pz.z,2)}</span></td>
+  <td class="num wy">${r.yl?fmt(r.yl,2):'—'}</td>
+  <td>${mom}</td>
+  <td class="wars">${arrow(r.eE[0],'今年')}${arrow(r.eE[1],'明年')}</td>
+  <td class="wars">${arrow(r.eR[0],'今年')}${arrow(r.eR[1],'明年')}</td>
+  <td class="wac">${ach}</td>
+  <td class="wind">${esc(r.s.ind||'—')}</td>
+  ${act}</tr>`}).join('');
+ box.innerHTML=`<div class="wscroll"><table class="wt"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
 $('wGroups').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='wNew'){wEdit='new';renderWL();$('wName').value='';$('wName').focus();return}prefs.gi=+b.dataset.g;wEdit=null;saveW();renderWatch()};
 function addW(q){
@@ -494,8 +537,9 @@ $('wSave').onclick=saveName;
 $('wName').onkeydown=e=>{if(e.key==='Enter')saveName();if(e.key==='Escape')$('wCancel').click()};
 $('wDel').onclick=()=>{if(prefs.groups.length<2)return;const i=prefs.gi,g=prefs.groups[i];prefs.groups.splice(i,1);prefs.gi=Math.max(0,i-1);saveW();renderWatch();
  toast(`已刪除組合「${g.name}」`,()=>{prefs.groups.splice(i,0,g);prefs.gi=i;saveW();renderWatch()})};
-$('wSort').onchange=e=>{wSort=e.target.value;renderWL()};
+$('wSort').onchange=e=>{wSort=e.target.value;wDir=1;renderWL()};
 $('wList').onclick=e=>{const b=e.target.closest('button');const g=G();
+ if(b&&b.dataset.sort){const k=b.dataset.sort;if(wSort===k)wDir=-wDir;else{wSort=k;wDir=1}renderWL();return}
  if(b){e.stopPropagation();if(b.dataset.add)return;
   const c=b.dataset.rm||b.dataset.up||b.dataset.dn,i=g.codes.indexOf(c);if(i<0)return;
   if(b.dataset.rm){g.codes.splice(i,1);saveW();renderWatch();toast(`已從「${g.name}」移除 ${c}`,()=>{g.codes.splice(i,0,c);saveW();renderWatch()});return}
