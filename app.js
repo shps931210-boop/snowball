@@ -391,7 +391,7 @@ async function showSignal(code){
   `</tbody></table></div><p class="note">實際值來自財報與月營收。推估值是用近四季 EPS 成長 ${pct(a.gE)}、近 12 個月營收成長 ${pct(a.gR)}（各打七折）往後外推，不是法人預估。${esc(a.rows.find(r=>r.note)?.note||'')}。</p></div>`;
  }else if(s.etf)more='<div class="panel note">ETF 沒有營收與 EPS，訊號只用殖利率、技術面與法人籌碼計算。</div>';
  else more='<div class="panel note">財報或月營收資料還不完整，暫時無法計算年度推估。</div>';
- out.innerHTML=`<div class="verdict"><div class="v" style="background:${color}"><span>${esc(s.name)} ${esc(s.code)}・現價 ${fmt(last,pxd(last))}</span><h2>${label}</h2><p>${desc}</p></div>
+ out.innerHTML=`<div class="verdict"><div class="v" style="background:${color}"><span>${esc(s.name)} ${esc(s.code)}・現價 ${fmt(last,pxd(last))}</span><h2>${label}</h2><p>${desc}</p><button class="vpick${inG(code).length?' in':''}" data-wpick="${esc(code)}">${pickLabel(code)}</button></div>
  <div class="s"><div class="glab"><span>綜合評分</span><span>${esc(s.price.d[n-1])}</span></div><div class="num" style="font-size:44px;font-weight:700;line-height:1.1">${score}<span style="font-size:18px;color:var(--mut)"> / 100</span></div>
  <div class="gauge"><i style="left:${clamp(score,0,100)}%"></i></div><div class="gzone"><span>不值得投資</span><span style="left:37.5%">賣出</span><span style="left:57.5%">中立</span><span style="left:85%">買進</span></div></div></div>
  <div class="panel"><h3>評分拆解</h3>${facts}<p class="note">每項 −2 到 +2，加權後換算成 0–100 分：70 以上建議買進、45–69 中立、30–44 建議賣出、30 以下不值得投資。</p></div>${more}`;
@@ -460,12 +460,37 @@ const saveW=()=>{prefs.watch=W().slice();savePrefs()};
 function renderWatch(){
  fixGroups();seedGroups();const nm=nameMap();
  $('watch').innerHTML=W().map(c=>`<button data-c="${esc(c)}" class="${cur&&cur.code===c?'on':''}">${esc(c)} ${esc(nm[c]?.name||'')}</button>`).join('');
- $('watchBtn').textContent=cur&&W().includes(cur.code)?'－ 移出自選':'＋ 加入自選';
- $('watchBtn').title='自選組合：'+G().name;
+ $('watchBtn').textContent=cur?pickLabel(cur.code):'☆ 加入自選股';
+ $('watchBtn').classList.toggle('in',!!cur&&inG(cur.code).length>0);refreshPick();
  renderWL();
 }
 $('watch').onclick=e=>{const b=e.target.closest('button');if(b)showStock(b.dataset.c)};
-$('watchBtn').onclick=()=>{if(!cur)return;const c=cur.code,g=G();if(g.codes.includes(c)){g.codes=g.codes.filter(x=>x!==c);toast(`已從「${g.name}」移除 ${c}`)}else{g.codes.push(c);toast(`已加入「${g.name}」`)}saveW();renderWatch()};
+$('watchBtn').onclick=e=>{if(cur)openPick(cur.code,e.currentTarget)};
+/* 加入自選：選要放進哪個組合 */
+const inG=c=>prefs.groups.filter(g=>g.codes.includes(c));
+const pickLabel=c=>{const n=inG(c).length;return n?`★ 已在 ${n} 個自選組合`:'☆ 加入自選股'};
+function refreshPick(){document.querySelectorAll('[data-wpick]').forEach(b=>{const n=inG(b.dataset.wpick).length;b.textContent=b.classList.contains('hpick')||b.classList.contains('wpk')?(n?'★':'☆'):pickLabel(b.dataset.wpick);b.classList.toggle('in',n>0)});if(cur)$('watchBtn').classList.toggle('in',inG(cur.code).length>0)}
+let pickCode=null,pickAnchor=null;
+function openPick(code,anchor){pickCode=code;pickAnchor=anchor;const P=$('wPick');P.hidden=false;renderPick();placePick();setTimeout(()=>P.querySelector('.pki')?.focus(),0)}
+function closePick(){$('wPick').hidden=true;pickCode=null;if(pickAnchor&&document.contains(pickAnchor))pickAnchor.focus({preventScroll:true});pickAnchor=null}
+function placePick(){const P=$('wPick'),a=pickAnchor;if(P.hidden)return;if(innerWidth<=600||!a||!document.contains(a)){P.classList.add('sheet');P.style.left=P.style.top='';return}
+ P.classList.remove('sheet');const r=a.getBoundingClientRect(),w=P.offsetWidth,h=P.offsetHeight;let x=clamp(r.left,10,innerWidth-w-10),y=r.bottom+6;if(y+h>innerHeight-10)y=Math.max(10,r.top-h-6);P.style.left=x+'px';P.style.top=y+'px'}
+function renderPick(){if(!pickCode)return;const c=pickCode,nm=nameMap()[c]?.name||'';
+ $('wPick').innerHTML=`<div class="pkh"><b>加入自選股</b><span>${esc(nm)} ${esc(c)}</span><button class="ghost pkx" data-pk="close" aria-label="關閉">✕</button></div>
+ <p class="note pkn">點選要放進哪個組合（可以多選，再點一次取消）</p>
+ <div class="pkl">${prefs.groups.map((g,i)=>{const on=g.codes.includes(c);return`<button class="pki${on?' on':''}" data-pk="${i}" aria-pressed="${on}"><i>${on?'✓':''}</i><span>${esc(g.name)}</span><small>${g.codes.length} 檔</small></button>`}).join('')}</div>
+ <div class="pknew"><input id="pkName" maxlength="20" placeholder="新組合，例如 長期投資、短線" aria-label="新組合名稱"><button data-pk="new">＋ 新增並加入</button></div>
+ <button class="pri pkdone" data-pk="close">完成</button>`;placePick()}
+$('wPick').onclick=e=>{const b=e.target.closest('[data-pk]');if(!b)return;const k=b.dataset.pk,c=pickCode;
+ if(k==='close')return closePick();
+ if(k==='new'){const v=$('pkName').value.trim().slice(0,20);if(!v){$('pkName').focus();return toast('請先輸入組合名稱')}
+  let g=prefs.groups.find(x=>x.name===v);if(!g){g={name:v,codes:[]};prefs.groups.push(g)}if(!g.codes.includes(c))g.codes.push(c);toast(`已建立「${v}」並加入 ${c}`)}
+ else{const g=prefs.groups[+k];if(!g)return;const i=g.codes.indexOf(c);if(i<0){g.codes.push(c);toast(`已加入「${g.name}」`)}else{g.codes.splice(i,1);toast(`已從「${g.name}」移除 ${c}`)}}
+ saveW();renderWatch();renderPick();refreshPick()};
+$('wPick').onkeydown=e=>{if(e.key==='Escape')closePick();if(e.key==='Enter'&&e.target.id==='pkName')$('wPick').querySelector('[data-pk=new]').click()};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wpick]');if(b){e.preventDefault();openPick(b.dataset.wpick,b);return}
+ if(!$('wPick').hidden&&!e.target.closest('#wPick')&&!e.target.closest('#watchBtn')&&document.contains(e.target))closePick()});
+addEventListener('resize',placePick);addEventListener('scroll',()=>{if(!$('wPick').hidden&&!$('wPick').classList.contains('sheet'))placePick()},{passive:true});
 
 let wSort='custom',wDir=1,wEdit=null;
 // 當天 K 棒（以昨收 ±10% 為上下界）
@@ -513,7 +538,7 @@ async function renderWL(){
  const cust=wSort==='custom';
  const head=`<tr>${W_COLS.map(([k,t])=>k?`<th><button class="wth${wSort===k?' on':''}" data-sort="${k}">${t}<i>${wSort===k?(wDir>0?(k==='rank'?'▲':'▼'):(k==='rank'?'▼':'▲')):'⇅'}</i></button></th>`:`<th>${t}</th>`).join('')}</tr>`;
  const body=list.map((r,i)=>{
-  const act=`<td class="wa">${cust?`<button data-up="${esc(r.c)}" ${i===0?'disabled':''} aria-label="往上移">↑</button><button data-dn="${esc(r.c)}" ${i===list.length-1?'disabled':''} aria-label="往下移">↓</button>`:''}<button data-rm="${esc(r.c)}" aria-label="移除 ${esc(r.c)}">✕</button></td>`;
+  const act=`<td class="wa">${cust?`<button data-up="${esc(r.c)}" ${i===0?'disabled':''} aria-label="往上移">↑</button><button data-dn="${esc(r.c)}" ${i===list.length-1?'disabled':''} aria-label="往下移">↓</button>`:''}<button data-wpick="${esc(r.c)}" class="wpk" title="加到其他組合" aria-label="${esc(r.c)} 加到其他組合">★</button><button data-rm="${esc(r.c)}" aria-label="移除 ${esc(r.c)}">✕</button></td>`;
   if(!r.s){const pend=prefs.pending?.[r.c];return`<tr class="wna"><td class="wr">—</td><td class="wn"><div><b>${esc(nm[r.c]?.name||SEED_NAMES[r.c]||r.c)}</b><span>${esc(r.c)}</span></div></td><td colspan="10" class="wmiss">${pend?'資料抓取中，大約 5–10 分鐘後出現':`還沒有資料（下次盤後更新會抓） <button class="pri" data-add="${esc(r.c)}">加入追蹤</button>`}</td>${act}</tr>`}
   const R=r.R,lim=r.chp>=.095?'lu':r.chp<=-.095?'ld':'',pz=r.pez;
   const mom=r.mom==null?'<span class="wbx na">—</span>':`<span class="wbx ${r.mom>=0?'u':'d'}">${r.mom>=0?'獲利擴大':'獲利衰退'} ${fmt(Math.abs(r.mom*100),1)}</span>`;
@@ -557,7 +582,7 @@ $('wDel').onclick=()=>{if(prefs.groups.length<2)return;const i=prefs.gi,g=prefs.
 $('wSort').onchange=e=>{wSort=e.target.value;wDir=1;renderWL()};
 $('wList').onclick=e=>{const b=e.target.closest('button');const g=G();
  if(b&&b.dataset.sort){const k=b.dataset.sort;if(wSort===k)wDir=-wDir;else{wSort=k;wDir=1}renderWL();return}
- if(b){e.stopPropagation();if(b.dataset.add)return;
+ if(b){if(b.dataset.add||b.dataset.wpick)return;
   const c=b.dataset.rm||b.dataset.up||b.dataset.dn,i=g.codes.indexOf(c);if(i<0)return;
   if(b.dataset.rm){g.codes.splice(i,1);saveW();renderWatch();toast(`已從「${g.name}」移除 ${c}`,()=>{g.codes.splice(i,0,c);saveW();renderWatch()});return}
   const j=b.dataset.up?i-1:i+1;if(j<0||j>=g.codes.length)return;[g.codes[i],g.codes[j]]=[g.codes[j],g.codes[i]];saveW();renderWatch();return}
@@ -581,7 +606,7 @@ async function renderPort(){
  const rows=Object.values(H).filter(h=>h.qty>0).map(h=>{const p=priceOf(h.code)??h.cost/h.qty,mv=p*h.qty,pl=mv-h.cost;return Object.assign(h,{p,mv,pl,ret:pl/h.cost,avg:h.cost/h.qty})}).sort((a,b)=>b.mv-a.mv);
  const mv=rows.reduce((a,h)=>a+h.mv,0),cost=rows.reduce((a,h)=>a+h.cost,0),pl=mv-cost;
  $('pSum').innerHTML=[['總市值',fmt(mv)],['總成本',fmt(cost)],['未實現損益',`<span class="${cls(pl)}">${pl>0?'+':''}${fmt(pl)}</span>`],['報酬率',`<span class="${cls(pl)}">${pct(cost?pl/cost:0,2)}</span>`],['已實現損益',`<span class="${cls(realized)}">${realized>0?'+':''}${fmt(realized)}</span>`],['持股檔數',rows.length]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
- $('hold').innerHTML='<thead><tr><th>股票</th><th>股數</th><th>均價</th><th>現價</th><th>市值</th><th>損益</th><th>報酬率</th></tr></thead><tbody>'+(rows.map(h=>`<tr><td><b>${esc(h.code)}</b> ${esc(h.name)}</td><td>${fmt(h.qty)}</td><td>${fmt(h.avg,2)}</td><td><input class="pxedit" type="number" step="0.01" data-c="${esc(h.code)}" value="${+h.p.toFixed(2)}" aria-label="${esc(h.code)} 現價" ${demo?'disabled':''}></td><td>${fmt(h.mv)}</td><td class="${cls(h.pl)}">${h.pl>0?'+':''}${fmt(h.pl)}</td><td class="${cls(h.ret)}">${pct(h.ret,2)}</td></tr>`).join('')||'<tr><td colspan="7">目前沒有持股</td></tr>')+'</tbody>';
+ $('hold').innerHTML='<thead><tr><th>股票</th><th>股數</th><th>均價</th><th>現價</th><th>市值</th><th>損益</th><th>報酬率</th></tr></thead><tbody>'+(rows.map(h=>`<tr><td><b>${esc(h.code)}</b> ${esc(h.name)} <button class="hpick${inG(h.code).length?' in':''}" data-wpick="${esc(h.code)}" title="加入自選股" aria-label="${esc(h.code)} 加入自選股">${inG(h.code).length?'★':'☆'}</button></td><td>${fmt(h.qty)}</td><td>${fmt(h.avg,2)}</td><td><input class="pxedit" type="number" step="0.01" data-c="${esc(h.code)}" value="${+h.p.toFixed(2)}" aria-label="${esc(h.code)} 現價" ${demo?'disabled':''}></td><td>${fmt(h.mv)}</td><td class="${cls(h.pl)}">${h.pl>0?'+':''}${fmt(h.pl)}</td><td class="${cls(h.ret)}">${pct(h.ret,2)}</td></tr>`).join('')||'<tr><td colspan="7">目前沒有持股</td></tr>')+'</tbody>';
  $('alloc').innerHTML=rows.map(h=>`<div><span>${esc(h.name)}</span><i style="width:${h.mv/mv*100}%"></i><span class="num" style="text-align:end">${(h.mv/mv*100).toFixed(1)}%</span></div>`).join('')||'<p class="note">還沒有持股。</p>';
  $('log').innerHTML='<thead><tr><th>日期</th><th>股票</th><th>買賣</th><th>股數</th><th>成交價</th><th>費用＋稅</th><th></th></tr></thead><tbody>'+list.slice().reverse().map(t=>{const amt=t.qty*t.px,f=fee(amt,t.disc??prefs.disc)+(t.side==='sell'?tax(amt,t.code):0);return`<tr><td>${esc(t.date)}</td><td>${esc(t.code)} ${esc(nameOf(t.code,t))}</td><td class="${t.side==='buy'?'up':'dn'}">${t.side==='buy'?'買進':'賣出'}</td><td>${fmt(t.qty)}</td><td>${fmt(t.px,2)}</td><td>${fmt(f)}</td><td>${demo?'':`<button class="del" data-id="${esc(t.id)}">刪除</button>`}</td></tr>`}).join('')+'</tbody>';
 }
