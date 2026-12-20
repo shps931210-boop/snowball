@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20 14:17",
+ "updated": "2026-12-20 14:28",
  "source": "FinMind",
  "stocks": [
   {
@@ -311,14 +311,20 @@
    "code": "5289",
    "name": "宜鼎",
    "ind": "電腦及週邊設備業"
+  },
+  {
+   "code": "2408",
+   "name": "南亞科",
+   "ind": "電子工業"
+  },
+  {
+   "code": "7822",
+   "name": "倍利科",
+   "ind": "電子工業"
   }
  ],
- "calls": 304,
+ "calls": 19,
  "problems": [
-  "8299 集保: IncompleteRead(65536 bytes read)",
-  "2324 月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
-  "5289 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
-  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完",
-  "7822 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完"
+  "2408 集保: IncompleteRead(65536 bytes read)"
  ]
 }
