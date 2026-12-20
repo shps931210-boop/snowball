@@ -433,6 +433,14 @@ header nav a:hover .nvi,header nav a.on .nvi{transform:translateY(-1px) scale(1.
 header nav a:not(.on) .nvi{opacity:.85}
 @media(max-width:700px){.nvi{width:18px;height:18px;margin-inline-end:4px}}
 .whex{aspect-ratio:1;height:auto!important}
+.ltool{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}.ltb{display:flex;gap:8px}
+.lhd{display:flex;align-items:center;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.lhd h3{margin:0!important;flex:1;font-size:18px}.lhd input{flex:1;font-size:17px;font-weight:700;min-height:40px}
+.lhd button{min-height:34px;padding:0 12px;font-size:14px}
+.lbody[contenteditable=true]{outline:2px dashed var(--b2);outline-offset:6px;border-radius:6px;min-height:80px;padding:4px}
+.lbody:empty::before{content:"在這裡輸入內容…";color:var(--mut)}
+.learn.ed{box-shadow:0 0 0 2px var(--b2)}
+.lhint{font-size:12px;color:var(--mut);margin:16px 0 0}
 /* 分頁設定 */
 .navl{display:grid;gap:6px;max-width:560px}
 .navr{display:grid;grid-template-columns:22px 22px minmax(0,1fr) 40px 40px;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -768,43 +776,8 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 </div>
 </section>
 <section data-v="learn">
-<div class="panel learn">
-<h3>動能方向</h3>
-<p>以近四季 EPS 和前四季比較，「動能方向」共分為六種：</p>
-<div class="lgrid"><div class="lgood"><b>可以研究</b><span>獲利擴大</span><span>虧損縮小</span><span>由虧轉盈</span><small>表示公司營運成長</small></div>
-<div class="lbad"><b>建議先避開</b><span>獲利下修</span><span>虧損擴大</span><span>由盈轉虧</span><small>表示公司營運走下坡</small></div></div>
-<p class="note">自選股的「獲利動能」欄就是用這套分類。</p>
-</div>
-<div class="panel learn">
-<h3>本益比位階</h3>
-<p class="note">本益比位階＝（目前本益比 − 平均）÷ 標準差，代表現在離平均有幾個標準差。</p>
-<h4>使用方式一：判斷大盤多空</h4>
-<ul class="ltbl">
-<li><span style="color:var(--b5)">&gt; 1.0</span>大盤昂貴，留意風險（溫度計：過熱）</li>
-<li><span style="color:var(--b4)">0.5 ～ 1.0</span>大盤偏貴（微熱）</li>
-<li><span style="color:var(--b3)">−0.5 ～ 0.5</span>大盤合理（正常）</li>
-<li><span style="color:var(--b2)">−1.0 ～ −0.5</span>大盤低估（低溫）</li>
-<li><span style="color:var(--b1)">&lt; −1.0</span>大盤便宜，留意機會（過冷）</li>
-</ul>
-<p class="note">留意事項：目前是使用證交所的數據，用過去四季獲利與月收盤價計算。</p>
-<h4>使用方式二：判斷個股價位</h4>
-<p><b>原有個股本益比位階判斷</b></p>
-<ul class="ltbl">
-<li><span>&gt; 0.5／1.5</span>偏貴／昂貴</li>
-<li><span>−0.5 ～ 0.5</span>合理</li>
-<li><span>&lt; −0.5／−1.5</span>低估／便宜</li>
-</ul>
-<p><b>實戰經驗</b></p>
-<ul class="ltbl">
-<li><span>&gt; 3</span>賣出</li>
-<li><span>&gt; 2</span>不買</li>
-<li><span>1 ～ 2</span>搭配大盤：個股 &gt; 大盤 → 相對貴，不買；個股 &lt; 大盤 → 相對便宜，找買點</li>
-<li><span>&lt; 1</span>找買點</li>
-<li><span>&lt; 0</span>留意價值低估</li>
-</ul>
-<h4>使用方式三：判斷持股水位</h4>
-<p class="note">每個月檢視一次持股水位，持股水位可依照自己風險偏好設定，以上數值供參考。</p>
-</div>
+<div class="ltool"><span class="note">每個主題都可以按「編輯」直接改標題和內容，也可以刪除或新增；存在這台裝置，有設定雲端同步時會跟著同步。</span><span class="ltb"><button class="pri" id="lAdd">＋ 新增主題</button><button class="ghost" id="lReset">恢復預設</button></span></div>
+<div id="learnBox"></div>
 </section>
 <section data-v="groups">
 <div class="ggrid">

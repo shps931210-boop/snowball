@@ -951,10 +951,34 @@ $('gList').onclick=e=>{
 $('gList').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.grw')){e.preventDefault();e.target.click()}};
 let gkW=0;new ResizeObserver(es=>{const w=Math.round(es[0].contentRect.width);if(w===gkW||!w)return;gkW=w;if(GR&&GS.sel&&$('gK').closest('section').classList.contains('on')){const g=GR.groups.find(x=>x.id===GS.sel);if(g)drawGK(g)}}).observe($('gKP'));
 
+/* ---------- 小博士：主題區塊可自由編輯、新增、刪除 ---------- */
+const LEARN_DEF=[{"t": "動能方向", "h": "<p>以近四季 EPS 和前四季比較，「動能方向」共分為六種：</p>\n<div class=\"lgrid\"><div class=\"lgood\"><b>可以研究</b><span>獲利擴大</span><span>虧損縮小</span><span>由虧轉盈</span><small>表示公司營運成長</small></div>\n<div class=\"lbad\"><b>建議先避開</b><span>獲利下修</span><span>虧損擴大</span><span>由盈轉虧</span><small>表示公司營運走下坡</small></div></div>\n<p class=\"note\">自選股的「獲利動能」欄就是用這套分類。</p>"}, {"t": "本益比位階：判斷大盤多空", "h": "<p class=\"note\">本益比位階＝（目前本益比 − 平均）÷ 標準差，代表現在離平均有幾個標準差。</p>\n<ul class=\"ltbl\">\n<li><span style=\"color:var(--b5)\">&gt; 1.0</span>大盤昂貴，留意風險（溫度計：過熱）</li>\n<li><span style=\"color:var(--b4)\">0.5 ～ 1.0</span>大盤偏貴（微熱）</li>\n<li><span style=\"color:var(--b3)\">−0.5 ～ 0.5</span>大盤合理（正常）</li>\n<li><span style=\"color:var(--b2)\">−1.0 ～ −0.5</span>大盤低估（低溫）</li>\n<li><span style=\"color:var(--b1)\">&lt; −1.0</span>大盤便宜，留意機會（過冷）</li>\n</ul>\n<p class=\"note\">留意事項：目前是使用證交所的數據，用過去四季獲利與月收盤價計算。</p>"}, {"t": "本益比位階：判斷個股價位", "h": "<p><b>原有個股本益比位階判斷</b></p>\n<ul class=\"ltbl\">\n<li><span>&gt; 0.5／1.5</span>偏貴／昂貴</li>\n<li><span>−0.5 ～ 0.5</span>合理</li>\n<li><span>&lt; −0.5／−1.5</span>低估／便宜</li>\n</ul>\n<p><b>實戰經驗</b></p>\n<ul class=\"ltbl\">\n<li><span>&gt; 3</span>賣出</li>\n<li><span>&gt; 2</span>不買</li>\n<li><span>1 ～ 2</span>搭配大盤：個股 &gt; 大盤 → 相對貴，不買；個股 &lt; 大盤 → 相對便宜，找買點</li>\n<li><span>&lt; 1</span>找買點</li>\n<li><span>&lt; 0</span>留意價值低估</li>\n</ul>"}, {"t": "持股水位", "h": "<p class=\"note\">每個月檢視一次持股水位，持股水位可依照自己風險偏好設定，以上數值供參考。</p>"}];
+let lEdit=-1,lDel=-1,lNew=false;
+const learnList=()=>{const L=Array.isArray(prefs.learn)?prefs.learn:LEARN_DEF;return lNew?[...L,{t:'',h:''}]:L};
+// 只留排版用的標籤與樣式，去掉程式碼與事件
+function cleanHTML(h){const d=document.createElement('template');d.innerHTML=h;d.content.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button,textarea,select').forEach(e=>e.remove());
+ d.content.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value)||!['class','style','href','title'].includes(a.name))e.removeAttribute(a.name)}));return d.innerHTML.trim()}
+function renderLearn(){const L=learnList();
+ $('learnBox').innerHTML=L.length?L.map((b,i)=>i===lEdit?`<div class="panel learn ed" data-i="${i}"><div class="lhd"><input id="lT" maxlength="40" value="${esc(b.t)}" placeholder="主題名稱"><button class="pri" data-la="save">儲存</button><button class="ghost" data-la="cancel">取消</button></div><div class="lbody" id="lB" contenteditable="true">${b.h}</div><p class="lhint">直接在框內打字修改；Enter 換行。按「儲存」才會存起來。</p></div>`
+  :`<div class="panel learn" data-i="${i}"><div class="lhd"><h3>${esc(b.t)}</h3><button data-la="up" ${i?'':'disabled'} aria-label="往上移">↑</button><button data-la="dn" ${i<L.length-1?'':'disabled'} aria-label="往下移">↓</button><button data-la="edit">編輯</button><button class="ghost" data-la="del">${lDel===i?'確定刪除？':'刪除'}</button></div><div class="lbody">${b.h}</div></div>`).join('')
+  :'<div class="panel note">目前沒有主題，按「＋ 新增主題」開始寫，或按「恢復預設」找回原本的內容。</div>';
+ if(lEdit>=0){const t=$('lT');if(t){t.focus();t.select()}}}
+const lSave=L=>{prefs.learn=L;savePrefs()};
+$('learnBox').onclick=e=>{const b=e.target.closest('[data-la]');if(!b)return;const i=+b.closest('[data-i]').dataset.i,L=learnList().map(x=>({...x})),a=b.dataset.la;
+ if(a!=='del')lDel=-1;
+ if(a==='edit'){if(lNew){lNew=false}lEdit=i}
+ else if(a==='cancel'){lEdit=-1;lNew=false}
+ else if(a==='save'){L[i]={t:$('lT').value.trim()||'未命名主題',h:cleanHTML($('lB').innerHTML)};lEdit=-1;lNew=false;lSave(L);toast('已儲存')}
+ else if(a==='del'){if(lDel!==i){lDel=i}else{if(lNew)L.pop();L.splice(i,1);lDel=-1;lEdit=-1;lNew=false;lSave(L);toast('已刪除')}}
+ else if(a==='up'||a==='dn'){if(lNew){L.pop();lNew=false;lEdit=-1}const j=i+(a==='up'?-1:1);if(j>=0&&j<L.length){[L[i],L[j]]=[L[j],L[i]];lSave(L)}}
+ renderLearn()};
+$('learnBox').addEventListener('keydown',e=>{if(e.target.id==='lT'&&e.key==='Enter'){e.preventDefault();$('lB').focus()}});
+$('lAdd').onclick=()=>{if(lNew)return;lNew=true;lEdit=learnList().length-1;lDel=-1;renderLearn();$('learnBox').lastElementChild.scrollIntoView({behavior:'smooth',block:'center'})};
+$('lReset').onclick=()=>{if(!confirm('恢復成預設內容？你改過、新增的主題都會被取代。'))return;delete prefs.learn;savePrefs();lEdit=lDel=-1;lNew=false;renderLearn();toast('已恢復預設')};
 /* ---------- 分頁 ---------- */
 function route(){const v=['home','stock','signal','portfolio','watchlist','market','groups','learn'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
  document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket();if(v==='home')renderHome();if(v==='groups')renderGroups()}
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.n===v));if(v==='stock')draw();if(v==='watchlist')renderWL();if(v==='market')renderMarket();if(v==='home')renderHome();if(v==='groups')renderGroups();if(v==='learn')renderLearn()}
 addEventListener('hashchange',route);route();
 /* 上方分頁的立體小插圖（漸層＋高光＋陰影做出立體感） */
 (()=>{const D=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -1005,7 +1029,7 @@ $('navBox').addEventListener('pointerdown',e=>{const h=e.target.closest('.navh')
   const names={};$('navBox').querySelectorAll('[data-nav]').forEach(x=>names[x.dataset.nav]=x.value);const keep=prefs.navNames;prefs.navNames=names;renderNavBox();prefs.navNames=keep};
  addEventListener('pointermove',mvH);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 $('navBox').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.nav)$('navSave').click();if(e.key==='Escape'){$('navBox').hidden=true;navDraft=null;applyNav()}};
-function renderAll(){applyLook();applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
+function renderAll(){if(lEdit<0)renderLearn();applyLook();applyNav();applyCols();renderWatch();renderPort();$('tDisc').value=prefs.disc;if(sigCode)showSignal(sigCode)}
 (async()=>{await loadIndex();renderSync();initSync();if(INDEX.stocks.length){await showStock(W()[0]||'2330');await showSignal('2330')}renderPort()})();
 const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');setHH();addEventListener('resize',setHH);
 applyNav();
