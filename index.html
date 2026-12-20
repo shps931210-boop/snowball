@@ -186,7 +186,7 @@ svg text{font-size:12px}
 .kc svg text{font-family:Inter,"Noto Sans TC",sans-serif}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-<script src="config.js"></script>
+<script>document.write('<script src="config.js?v='+Date.now()+'"><\/script>')</script>
 </head>
 <body>
 <header><div class="bar">
@@ -289,6 +289,6 @@ svg text{font-size:12px}
 </main>
 <footer>訊號是依固定規則計算的參考評分，不是投資建議。「推估」欄位是用過去成長率簡單外推，不是法人預估；下單前請再以公開資訊觀測站與券商報告確認。</footer>
 <div class="toast" id="toast"><span id="toastT"></span><button id="undo">復原</button></div>
-<script src="app.js"></script>
+<script>/* 每次都載入最新的程式，避免瀏覽器快取舊版 */document.write('<script src="app.js?v='+Date.now()+'"><\/script>')</script>
 </body>
 </html>
