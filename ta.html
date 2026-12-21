@@ -50,8 +50,7 @@
   <div><b>趨勢燈</b>（均線＋KD）：收盤在均線之上且 K &gt; D → 紅；收盤在均線之下且 K &lt; D → 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
-  <div><b>多空點（K 線上的紅黑點）</b>：綜合三個燈號，兩個以上紅燈 → 紅點（放在 K 棒下方）；兩個以上綠燈 → 黑點（放在上方）；都不是就延續前一根。點的位置用 SAR 方式追蹤（0.02／0.02／0.2）。</div>
-  <div><b>趨勢三階段</b>：依多空點的走法判斷目前在哪個階段——連續紅點上揚＝多方佈局、紅黑反覆＝警戒、點位走緩＝2.5 階段、黑點走平＝多方退場；空方反過來。建議裡的 5MA 是 5 日（根）均線。</div>
+  <div><b>多空線（K 線上的紅黑點）</b>：綜合三個燈號，兩個以上紅燈 → 紅點（放在 K 棒下方）；兩個以上綠燈 → 黑點（放在上方）；都不是就延續前一根。點的位置用 SAR 方式追蹤（0.02／0.02／0.2）。</div>
   <div class="mu">分價量為畫面區間內的成交量依價格分布，紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div>
 
@@ -202,45 +201,6 @@ if (parent !== window) document.documentElement.classList.add('embed');
     return { val, bull, why };
   }
 
-  // 趨勢三階段：0 空手等待／1 0.5 上揚／2 多方佈局／3 多方警戒／4 2.5 趨緩／5 多方退場／6 下跌0.5／7 空方佈局／8 空方警戒／9 下跌2.5／10 空方回補
-  const STAGES = [
-    { t: '0 階段（空轉多）', d: '空方衰竭後，方向還不明', a: '空手等待', up: true },
-    { t: '0.5 階段（上揚）', d: '行為改變中，紅點開始上揚', a: '準備進入', up: true },
-    { t: '① 多方佈局期', d: '波段轉強，連續紅點上揚', a: '可佈局／續抱', up: true },
-    { t: '② 多方警戒期', d: '波段轉弱，紅黑點反覆出現', a: '趨勢向上、行為不變', up: true },
-    { t: '2.5 階段（趨緩）', d: '行為改變中，點位走緩', a: '破 5MA 賣 1/2', up: true, ma5: true },
-    { t: '③ 多方退場期', d: '波段衰竭，黑點走平；多轉空、行為不明', a: '出場', up: false },
-    { t: '下跌 0.5 階段（下滑）', d: '行為改變中，黑點開始下滑', a: '不進場', up: false },
-    { t: '① 空方佈局期', d: '空頭轉強，連續黑點下滑', a: '空手', up: false },
-    { t: '② 空方警戒期', d: '空頭轉弱，紅黑點反覆出現', a: '空手觀望', up: false },
-    { t: '下跌 2.5 階段（趨緩）', d: '行為改變中，黑點走緩', a: '空手觀望', up: false },
-    { t: '③ 空方回補期', d: '空頭衰竭，紅點走平', a: '空手等待，留意轉多', up: true }
-  ];
-  function calcStages(b, dots) {
-    const n = b.length, out = Array(n).fill(0);
-    let run = 0, ctx = null;
-    for (let i = 0; i < n; i++) {
-      const c = dots.bull[i] ? 1 : -1;
-      run = i > 0 && dots.bull[i] === dots.bull[i - 1] ? run + 1 : 1;
-      if (run >= 3) ctx = c;
-      const side = ctx === null ? c : ctx;
-      let flips = 0;
-      for (let j = Math.max(1, i - 5); j <= i; j++) if (dots.bull[j] !== dots.bull[j - 1]) flips++;
-      let rng = 0, m = 0;
-      for (let j = Math.max(0, i - 11); j <= i; j++) { rng += (b[j].h - b[j].l) / b[j].c; m++; }
-      const thr = 0.25 * rng / m;
-      let slope;
-      if (run >= 2) { const k = Math.min(2, run - 1); slope = (dots.val[i] - dots.val[i - k]) / dots.val[i - k] / k; }
-      else slope = i > 0 ? (b[i].c - b[i - 1].c) / b[i - 1].c : 0;
-      let st;
-      if (flips >= 2 && run < 3) st = side === 1 ? 3 : 8;
-      else if (c === 1) st = side === 1 ? (slope > thr ? 2 : 4) : (slope > thr ? 1 : 10);
-      else st = side === -1 ? (slope < -thr ? 7 : 9) : (slope < -thr ? 6 : 5);
-      out[i] = st;
-    }
-    return out;
-  }
-
   function calcKD(b, n = 9) {
     const K = [], D = []; let k = 50, d = 50;
     for (let i = 0; i < b.length; i++) {
@@ -318,11 +278,9 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5);
       const sar = calcDots(all, lt);
-      const stage = calcStages(all, sar);
-      const ma5 = sma(closes, 5);
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
-      S = { id, name: got.name, src: got.src, note: got.note, mode, maN, all, ma, ma5, stage, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      S = { id, name: got.name, src: got.src, note: got.note, mode, maN, all, ma, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
       setStatus(null);
       draw();
       showInfo(S.i1);
@@ -342,10 +300,10 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const right = 78, left = 8, top = 22;
     const plotW = W - left - right;
     const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
-    const H1 = Math.max(300, Math.min(460, W * 0.42)), HS = 190, H2 = 110, H3 = 100, LR = 22;
-    const y1 = top, yS = y1 + H1 + 8, y2 = yS + HS + 8, y3 = y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = y4 + LR * 3 + 4;
+    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = 110, H3 = 100, LR = 22;
+    const y1 = top, y2 = y1 + H1 + 8, y3 = y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = y4 + LR * 3 + 4;
     const H = yAxis + 26;
-    return { W, H, left, right, top, plotW, barArea, H1, HS, H2, H3, LR, y1, yS, y2, y3, y4, yAxis };
+    return { W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
   }
 
   function sizeCanvas(c, W, H) {
@@ -387,7 +345,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const y = yP(t); hline(g, y, COL.grid);
       axisLabel(g, t.toFixed(t < 100 ? 2 : 0), y);
     }
-    yearGrid(g, L.y1, L.H1); yearGrid(g, L.y2, L.yAxis - L.y2);
+    yearGrid(g, L.y1, L.yAxis - L.y1);
 
     // 分價量
     drawProfile(g, lo, hi, yP);
@@ -396,7 +354,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     for (let i = i0; i <= i1; i++) {
       const s = S.sar.val[i]; if (s === null) continue;
       g.fillStyle = S.sar.bull[i] ? COL.sarUp : COL.sarDn;
-      g.beginPath(); g.arc(xOf(i), yP(s), Math.max(1.5, Math.min(3, bw * 0.15)), 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(xOf(i), yP(s), Math.max(1.8, Math.min(3.4, bw * 0.18)), 0, Math.PI * 2); g.fill();
     }
     // K 棒
     for (let i = i0; i <= i1; i++) {
@@ -413,9 +371,6 @@ if (parent !== window) document.documentElement.classList.add('embed');
     line(g, i => S.ma[i], yP, COL.ma, 1.6);
     // 高低點標籤
     drawPivots(g, yP);
-
-    // ===== 趨勢三階段 =====
-    drawStageStatic(g);
 
     // ===== 成交量 =====
     panelFrame(g, L.y2, L.H2);
@@ -470,8 +425,12 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const ttl = `${S.id} ${S.name}（${{ M: '月', W: '週', D: '日' }[S.mode]}）`;
     g.fillText(ttl, L.left + 4, 15);
     g.fillStyle = COL.ma; g.font = '12px system-ui,sans-serif';
-    g.fillText(`— MA${S.maN}`, L.left + 14 + g.measureText(ttl).width, 15);
-    drawStageLive(octx, S.i1);
+    const mx = L.left + 14 + g.measureText(ttl).width;
+    g.fillText(`— MA${S.maN}`, mx, 15);
+    const dx = mx + g.measureText(`— MA${S.maN}`).width + 14;
+    g.fillStyle = COL.sarUp; g.beginPath(); g.arc(dx, 11, 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = COL.sarDn; g.beginPath(); g.arc(dx + 9, 11, 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = COL.axis; g.fillText('多空線', dx + 17, 15);
     g.fillStyle = '#9ca3af'; g.font = '11px system-ui,sans-serif'; g.textAlign = 'right';
     g.fillText(`資料：${S.src}${S.note ? '｜' + S.note : ''}`, L.left + L.plotW, 15); g.textAlign = 'left';
   }
@@ -511,89 +470,6 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const x = Math.round(L.xOf(i) - L.bw / 2) + .5;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); g.stroke();
     }
-  }
-
-  // 凸字形階段圖的節點（0~1 座標）
-  const SNODE = [[.03, .88], [.13, .76], [.24, .52], [.33, .3], [.41, .14], [.5, .05], [.59, .14], [.67, .34], [.76, .56], [.86, .76], [.97, .88]];
-  function stageGeom() {
-    const x0 = L.left + 16, w = L.plotW * 0.6 - 32, y0 = L.yS + 34, h = L.HS - 62;
-    return SNODE.map(([x, y]) => [x0 + x * w, y0 + y * h]);
-  }
-  function catmull(p, steps) {
-    const out = [];
-    for (let k = 0; k < p.length - 1; k++) {
-      const p0 = p[Math.max(0, k - 1)], p1 = p[k], p2 = p[k + 1], p3 = p[Math.min(p.length - 1, k + 2)];
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps, t2 = t * t, t3 = t2 * t;
-        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-        out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1]), k + t]);
-      }
-    }
-    out.push([...p[p.length - 1], p.length - 1]);
-    return out;
-  }
-  function drawStageStatic(g) {
-    panelFrame(g, L.yS, L.HS);
-    g.fillStyle = COL.axis; g.font = 'bold 12px system-ui,sans-serif';
-    g.fillText('趨勢三階段（多空線）', L.left + 8, L.yS + 16);
-    g.font = '11px system-ui,sans-serif'; g.fillStyle = '#9ca3af';
-    g.fillText('跟著游標移動，標出這根 K 棒所在的階段', L.left + 140, L.yS + 16);
-    const P = stageGeom(), pts = catmull(P, 30);
-    // 依弧長每隔約 11px 放一顆點
-    let acc = 11, cnt = 0;
-    for (let k = 1; k < pts.length; k++) {
-      acc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-      if (acc < 11) continue; acc = 0; cnt++;
-      const node = Math.round(pts[k][2]);
-      const alt = [3, 4, 8, 9].includes(node);
-      const red = alt ? cnt % 2 === 0 : [0, 1, 2, 10].includes(node);
-      g.fillStyle = red ? '#b91c1c' : '#111827';
-      g.beginPath(); g.arc(pts[k][0], pts[k][1], 2.6, 0, Math.PI * 2); g.fill();
-    }
-    g.font = '11px system-ui,sans-serif';
-    P.forEach(([x, y], k) => {
-      const t = STAGES[k].t; g.fillStyle = STAGES[k].up ? '#b91c1c' : '#111827';
-      if (k === 5) { g.textAlign = 'center'; g.fillText(t, x, y - 8); }
-      else if (k === 0 || k === 10) { g.textAlign = k === 0 ? 'left' : 'right'; g.fillText(t, x, y + 18); }
-      else if (k < 5) { g.textAlign = 'right'; g.fillText(t, x - 9, y + 4); }
-      else { g.textAlign = 'left'; g.fillText(t, x + 9, y + 4); }
-      g.textAlign = 'left';
-    });
-    // 右側資訊框底
-    const bx = L.left + L.plotW * 0.6 + 4;
-    g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(bx + .5, L.yS + 8); g.lineTo(bx + .5, L.yS + L.HS - 8); g.stroke();
-  }
-  function wrapText(g, text, x, y, maxW, lh) {
-    let line = '';
-    for (const ch of text) {
-      if (g.measureText(line + ch).width > maxW && line) { g.fillText(line, x, y); y += lh; line = ch; } else line += ch;
-    }
-    if (line) { g.fillText(line, x, y); y += lh; }
-    return y;
-  }
-  function drawStageLive(g, i) {
-    if (!S || !L) return;
-    const k = S.stage[i], st = STAGES[k], P = stageGeom();
-    const marks = k === 0 || k === 10 ? [0, 10] : [k];
-    for (const m of marks) {
-      const [x, y] = P[m];
-      g.fillStyle = 'rgba(37,99,235,.18)'; g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#2563eb'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
-    }
-    const bx = L.left + L.plotW * 0.6 + 18, maxW = L.plotW * 0.4 - 30;
-    let y = L.yS + 22;
-    g.fillStyle = '#6b7280'; g.font = '12px system-ui,sans-serif';
-    g.fillText(S.all[i].date.replace(/-/g, '/') + '　目前階段', bx, y); y += 24;
-    g.fillStyle = st.up ? '#b91c1c' : '#111827'; g.font = 'bold 17px system-ui,sans-serif';
-    g.fillText(st.t, bx, y); y += 22;
-    g.fillStyle = '#374151'; g.font = '12px system-ui,sans-serif';
-    y = wrapText(g, st.d, bx, y, maxW, 17);
-    let adv = '建議：' + st.a;
-    if (st.ma5 && S.ma5[i] !== null) adv += S.all[i].c < S.ma5[i] ? `（收盤 ${fmt(S.all[i].c)} 已跌破 5MA ${fmt(S.ma5[i])}）` : `（收盤仍在 5MA ${fmt(S.ma5[i])} 之上）`;
-    g.fillStyle = '#1d4ed8'; g.font = 'bold 13px system-ui,sans-serif';
-    y = wrapText(g, adv, bx, y + 4, maxW, 18);
-    g.fillStyle = '#6b7280'; g.font = '12px system-ui,sans-serif';
-    wrapText(g, `多空點：${S.sar.bull[i] ? '紅點' : '黑點'}（${S.sar.why[i]}）`, bx, y + 2, maxW, 17);
   }
 
   function drawPivots(g, yP) {
@@ -658,7 +534,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       `<span>低 <b class="dn">${fmt(b.l)}</b></span><span>收 <b class="${cls}">${fmt(b.c)}</b></span>` +
       `<span>漲跌 <b class="${cls}">${ch >= 0 ? '+' : ''}${fmt(ch)}（${pct >= 0 ? '+' : ''}${fmt(pct)}%）</b></span>` +
       `<span>量 <b>${Math.round(b.v).toLocaleString()}</b> 張</span>` +
-      `<span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>多空點 <b class="${S.sar.bull[i] ? 'up' : ''}">${S.sar.bull[i] ? '紅' : '黑'}</b></span><span>階段 <b>${STAGES[S.stage[i]].t}</b></span>` +
+      `<span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>多空點 <b class="${S.sar.bull[i] ? 'up' : ''}">${S.sar.bull[i] ? '紅' : '黑'}</b></span>` +
       `<span>K <b>${fmt(S.K[i])}</b> D <b>${fmt(S.D[i])}</b></span>` +
       `<span>趨勢${dot(S.lt.tr[i])} 動能${dot(S.lt.mo[i])} 強弱${dot(S.lt.st[i])}</span>`;
   }
@@ -667,11 +543,11 @@ if (parent !== window) document.documentElement.classList.add('embed');
     if (!S || !L) return;
     const r = over.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const g = octx; g.clearRect(0, 0, L.W, L.H);
-    if (x < L.left || x > L.left + L.barArea) { drawStageLive(g, S.i1); return; }
+    if (x < L.left || x > L.left + L.barArea) return;
     const i = Math.min(S.i1, Math.max(S.i0, S.i0 + Math.floor((x - L.left) / L.bw)));
     const cx = Math.round(L.xOf(i)) + .5;
     g.strokeStyle = 'rgba(55,65,81,.6)'; g.setLineDash([3, 3]);
-    g.beginPath(); g.moveTo(cx, L.y1); g.lineTo(cx, L.y1 + L.H1); g.moveTo(cx, L.y2); g.lineTo(cx, L.yAxis); g.stroke();
+    g.beginPath(); g.moveTo(cx, L.y1); g.lineTo(cx, L.yAxis); g.stroke();
     if (y >= L.y1 && y <= L.y1 + L.H1) {
       g.beginPath(); g.moveTo(L.left, Math.round(y) + .5); g.lineTo(L.left + L.plotW, Math.round(y) + .5); g.stroke();
       const v = L.hi - (y - L.y1) / L.H1 * (L.hi - L.lo);
@@ -679,12 +555,11 @@ if (parent !== window) document.documentElement.classList.add('embed');
       g.fillStyle = '#fff'; g.font = '11px system-ui,sans-serif'; g.fillText(fmt(v), L.left + L.plotW + 6, y + 4);
     }
     g.setLineDash([]);
-    drawStageLive(g, i);
     showInfo(i);
   }
 
   over.addEventListener('mousemove', onMove);
-  over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) { drawStageLive(octx, S.i1); showInfo(S.i1); } });
+  over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) showInfo(S.i1); });
   $('go').addEventListener('click', load);
   ['sid', 'maN'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); report(); }, 120); });
