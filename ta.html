@@ -54,8 +54,8 @@
 <div class="rules">
   <h2>燈號規則（自訂版本）</h2>
   <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
-  <div><b>趨勢燈</b>（15 日均線＋KD）：均線向下 → 綠（只有收盤站上均線且 K &gt; D 才黃）；均線向上 → 紅（只有收盤跌破均線且 K &lt; D 才黃）；均線走平（轉折區）→ 黃。</div>
-  <div><b>強弱燈</b>（KD，節奏中等）：K ≥ 50 且 K &gt; D → 紅；K &lt; 50 且 K &lt; D → 綠；其他 → 黃。</div>
+  <div><b>趨勢燈</b>（15 日均線＋KD）：15 日線向下 → 綠，但收盤站上 5 日線就先變黃；15 日線向上 → 紅，但收盤跌破 5 日線就先變黃；15 日線走平（轉折區）→ 黃。</div>
+  <div><b>強弱燈</b>（KD，節奏中等）：K &gt; D 且（K ≥ 50 或收盤站上 5 日線）→ 紅；K &lt; D 且（K &lt; 50 或收盤跌破 5 日線）→ 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（漲跌＋成交量，節奏最快）：收漲 → 紅；收跌 → 綠；量縮到 5 日均量七成以下或平盤 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看動能燈＋強弱燈：兩個合起來偏多（紅燈多於綠燈）→ 紅點；偏空 → 黑點；打平再看 K 是否大於 D。所以下跌中出現反彈、動能轉強時會變紅點，轉弱再變回黑點。</div>
   <div><b>趨勢三階段</b>：先依 5 日均線的轉折把走勢切成上漲段、下跌段（比 15 日線反應快），再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖的藍圈＝游標指到那根 K 棒所在的階段。</div>
@@ -293,18 +293,18 @@ if (parent !== window) document.documentElement.classList.add('embed');
   }
 
   // 三個燈一慢一中一快：趨勢燈（15 日均線方向＋KD 確認）、強弱燈（KD 50 上下＋K/D）、動能燈（漲跌＋成交量）
-  function lights(b, ma, osc, K, D, vma5) {
+  function lights(b, ma, osc, K, D, vma5, ma5) {
     const tr = [], mo = [], st = [];
     let rng = 0; for (const x of b) rng += (x.h - x.l) / x.c;
     const flat = 0.04 * rng / Math.max(1, b.length); // 均線每根變動小於這個比例＝走平
     for (let i = 0; i < b.length; i++) {
       // 趨勢燈：以 15 日均線的方向為主，KD 和收盤位置輔助
       const c = b[i].c, m = ma[i], mp = i > 0 ? ma[i - 1] : null;
-      const kUp = K[i] > D[i], above = c > m;
+      const kUp = K[i] > D[i], above = c > m, m5 = ma5[i], below5 = m5 !== null && c < m5, above5 = m5 !== null && c > m5;
       const sl = m !== null && mp ? (m - mp) / mp : 0;
       if (m === null || mp === null) tr.push(0);
-      else if (sl < -flat) tr.push(above && kUp ? 0 : -1);    // 均線明顯向下：綠燈，只有站上均線且 K>D 才黃燈
-      else if (sl > flat) tr.push(!above && !kUp ? 0 : 1);    // 均線明顯向上：紅燈，只有跌破均線且 K<D 才黃燈
+      else if (sl < -flat) tr.push(above5 || (above && kUp) ? 0 : -1);   // 15 日線向下：綠燈；站上 5 日線就先黃燈
+      else if (sl > flat) tr.push(below5 || (!above && !kUp) ? 0 : 1);   // 15 日線向上：紅燈；跌破 5 日線就先黃燈
       else tr.push(0);                                         // 均線走平（轉折區）：黃燈
       // 動能燈（最快）：這根漲跌＋成交量；量縮到 5 日均量七成以下＝黃燈
       const pc = i > 0 ? b[i - 1].c : b[i].o, vm = vma5[i];
@@ -313,7 +313,8 @@ if (parent !== window) document.documentElement.classList.add('embed');
       else if (c < pc) mo.push(-1);
       else mo.push(0);
       // 強弱燈（中等）：KD 在 50 之上或之下，加上 K 與 D 的位置
-      if (K[i] >= 50 && kUp) st.push(1); else if (K[i] < 50 && !kUp) st.push(-1); else st.push(0);
+      // K>D 且（K≥50 或站上 5 日線）→ 紅；K<D 且（K<50 或跌破 5 日線）→ 綠
+      if (kUp && (K[i] >= 50 || above5)) st.push(1); else if (!kUp && (K[i] < 50 || below5)) st.push(-1); else st.push(0);
     }
     return { tr, mo, st };
   }
@@ -355,7 +356,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const osc = calcMACD(closes);
       const vols = all.map(x => x.v);
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
-      const lt = lights(all, ma, osc, K, D, vma5);
+      const lt = lights(all, ma, osc, K, D, vma5, maLine);
       const sar = calcDots(all, lt, ma, K, D);
       const stg = calcStages(all, sar, maLine), stage = stg.st, legs = stg.legs;
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
