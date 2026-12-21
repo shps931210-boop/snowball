@@ -54,7 +54,7 @@
 <div class="rules">
   <h2>燈號規則（自訂版本）</h2>
   <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
-  <div><b>趨勢燈</b>（15 日均線＋KD）：均線向下 → 綠（只有收盤站上均線且 K &gt; D 才黃）；均線向上 → 紅（只有收盤跌破均線且 K &lt; D 才黃）；均線走平 → 看收盤位置和 KD 是否同向。</div>
+  <div><b>趨勢燈</b>（15 日均線＋KD）：均線向下 → 綠（只有收盤站上均線且 K &gt; D 才黃）；均線向上 → 紅（只有收盤跌破均線且 K &lt; D 才黃）；均線走平（轉折區）→ 黃。</div>
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
@@ -292,14 +292,17 @@ if (parent !== window) document.documentElement.classList.add('embed');
   // 趨勢燈：均線＋KD；動能燈：成交量；強弱燈：MACD 柱狀體
   function lights(b, ma, osc, K, D, vma5) {
     const tr = [], mo = [], st = [];
+    let rng = 0; for (const x of b) rng += (x.h - x.l) / x.c;
+    const flat = 0.04 * rng / Math.max(1, b.length); // 均線每根變動小於這個比例＝走平
     for (let i = 0; i < b.length; i++) {
       // 趨勢燈：以 15 日均線的方向為主，KD 和收盤位置輔助
       const c = b[i].c, m = ma[i], mp = i > 0 ? ma[i - 1] : null;
       const kUp = K[i] > D[i], above = c > m;
+      const sl = m !== null && mp ? (m - mp) / mp : 0;
       if (m === null || mp === null) tr.push(0);
-      else if (m < mp) tr.push(above && kUp ? 0 : -1);        // 均線向下：大多綠燈，只有站上均線且 K>D 才黃燈
-      else if (m > mp) tr.push(!above && !kUp ? 0 : 1);       // 均線向上：大多紅燈，只有跌破均線且 K<D 才黃燈
-      else tr.push(above && kUp ? 1 : !above && !kUp ? -1 : 0);
+      else if (sl < -flat) tr.push(above && kUp ? 0 : -1);    // 均線明顯向下：綠燈，只有站上均線且 K>D 才黃燈
+      else if (sl > flat) tr.push(!above && !kUp ? 0 : 1);    // 均線明顯向上：紅燈，只有跌破均線且 K<D 才黃燈
+      else tr.push(0);                                         // 均線走平（轉折區）：黃燈
       const pc = i > 0 ? b[i - 1].c : b[i].o, vm = vma5[i];
       if (vm === null || b[i].v <= vm) mo.push(0);
       else if (c > pc) mo.push(1);
