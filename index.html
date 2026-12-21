@@ -659,7 +659,7 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <header><div class="bar">
 <h1>Snowball <span>投資研究站</span></h1>
 <button class="ghost navedit" id="navEdit" title="修改分頁名稱與順序" aria-label="修改分頁名稱與順序">✎ 分頁設定</button>
-<nav><a href="#home" data-n="home">首頁</a><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a><a href="#groups" data-n="groups">族群</a><a href="#learn" data-n="learn">小博士</a></nav>
+<nav><a href="#home" data-n="home">首頁</a><a href="#stock" data-n="stock">個股研究</a><a href="#signal" data-n="signal">買賣訊號</a><a href="#portfolio" data-n="portfolio">投資組合</a><a href="#watchlist" data-n="watchlist">自選股</a><a href="#market" data-n="market">大盤</a><a href="#groups" data-n="groups">族群</a><a href="#learn" data-n="learn">小博士</a><a href="#ta" data-n="ta">技術分析</a></nav>
 </div></header>
 
 <main>
@@ -865,6 +865,10 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <section data-v="learn">
 <div class="ltool"><span class="note">每個主題都可以按「編輯」直接改標題和內容，也可以刪除或新增；存在這台裝置，有設定雲端同步時會跟著同步。</span><span class="ltb"><button class="pri" id="lAdd">＋ 新增主題</button><button class="ghost" id="lReset">恢復預設</button></span></div>
 <div id="learnBox"></div>
+</section>
+<section data-v="ta">
+<iframe id="taFrame" src="ta.html" title="技術分析" style="display:block;width:100%;height:1100px;border:0;background:transparent"></iframe>
+<script>addEventListener('message',e=>{const h=e.data&&e.data.taHeight;if(h&&e.source===document.getElementById('taFrame').contentWindow)document.getElementById('taFrame').style.height=h+'px'})</script>
 </section>
 <section data-v="groups">
 <div class="ggrid">

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技術分析 | Snowball</title>
+<style>
+  :root{--line:#e5e7eb;--text:#1f2937;--muted:#6b7280;--accent:#2563eb}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--text);background:#f4f5f7}
+  header{padding:12px 16px;background:#fff;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+  h1{font-size:18px;margin:0 8px 0 0;font-weight:700}
+  label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  input,select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:var(--text)}
+  input[type=text]{width:80px} input[type=number]{width:56px} input.tok{width:150px}
+  button{font:inherit;font-size:13px;padding:6px 14px;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  #info{padding:8px 16px;font-size:14px;background:#fff;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;min-height:38px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+  #info b{font-weight:700} .up{color:#e53935} .dn{color:#16a34a} .mu{color:var(--muted)}
+  #wrap{position:relative;background:#fff;margin:12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  #wrap canvas{display:block;width:100%}
+  #overlay{position:absolute;left:0;top:0;cursor:crosshair}
+  #status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--muted);background:rgba(255,255,255,.85);text-align:center;padding:20px}
+  .rules{margin:0 12px 24px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:13px;line-height:1.8;color:#374151}
+  .rules h2{font-size:14px;margin:0 0 4px}
+  .embed h1{display:none} .embed body{background:transparent}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>技術分析</h1>
+  <label>代號 <input type="text" id="sid" value="2454"></label>
+  <label>週期 <select id="period"><option value="M">月K</option><option value="W">週K</option><option value="D">日K</option></select></label>
+  <label>起 <input type="month" id="from" value="2009-03"></label>
+  <label>迄 <input type="month" id="to" value="2017-04"></label>
+  <label>均線 <input type="number" id="maN" value="5" min="2" max="120"></label>
+  <label>FinMind Token <input type="password" class="tok" id="token" placeholder="可留空"></label>
+  <button id="go">載入</button>
+</header>
+<div id="info"><span class="mu">把滑鼠移到圖上看每根K棒的數值</span></div>
+<div id="wrap">
+  <canvas id="chart"></canvas>
+  <canvas id="overlay"></canvas>
+  <div id="status">載入中…</div>
+</div>
+<div class="rules">
+  <h2>燈號規則（自訂版本）</h2>
+  <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
+  <div><b>趨勢燈</b>：收盤在均線之上且均線向上 → 紅；收盤在均線之下且均線向下 → 綠；其他 → 黃。</div>
+  <div><b>動能燈</b>：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他（柱體收斂）→ 黃。</div>
+  <div><b>強弱燈</b>：KD(9) 中 K &gt; D 且 K ≥ 50 → 紅；K &lt; D 且 K &lt; 50 → 綠；其他 → 黃。</div>
+  <div class="mu">SAR 參數 0.02／0.02／0.2，紅點在下＝多方停損，黑點在上＝空方停損。分價量為畫面區間內的成交量依價格分布，紅線為量最大的價位。價格為未還原權息的原始股價。</div>
+</div>
+
+<script>
+if (parent !== window) document.documentElement.classList.add('embed');
+(() => {
+  const $ = id => document.getElementById(id);
+  const COL = {
+    upBody:'#f28b82', upEdge:'#d93025', dnBody:'#81c995', dnEdge:'#188038',
+    ma:'#8b1a1a', sarUp:'#e53935', sarDn:'#111827',
+    volUp:'#ef3b2c', volDn:'#1e3a8a', volMa5:'#22c3e6', volMa20:'#111827',
+    K:'#ef6c00', D:'#2563eb', grid:'#eef0f3', axis:'#374151', sep:'#9ca3af',
+    lt:{1:'#e53935',0:'#facc15','-1':'#16a34a'}
+  };
+
+  // ---------- 資料 ----------
+  const cache = {};
+  let tokenSaved = '';
+  try { tokenSaved = localStorage.getItem('finmind_token') || ''; } catch (e) {}
+  $('token').value = tokenSaved;
+
+  // 先用 Snowball 每天更新的 data/s/代號.json（近六年），更早的區間再直接向 FinMind 補抓
+  async function fetchLocal(id) {
+    if (cache['L' + id] !== undefined) return cache['L' + id];
+    let out = null;
+    try {
+      const r = await fetch(`data/s/${id}.json?v=${Date.now()}`);
+      if (r.ok) {
+        const j = await r.json(), p = j.price;
+        if (p && p.d && p.d.length) out = { name: j.name || '', rows: p.d.map((d, i) => ({ date: d, o: p.o[i], h: p.h[i], l: p.l[i], c: p.c[i], v: p.v[i] })) };
+      }
+    } catch (e) {}
+    cache['L' + id] = out;
+    return out;
+  }
+
+  async function fetchFinMind(id, start, end, token) {
+    const key = `F${id}|${start}|${end}`;
+    if (cache[key]) return cache[key];
+    const u = new URL('https://api.finmindtrade.com/api/v4/data');
+    u.searchParams.set('dataset', 'TaiwanStockPrice');
+    u.searchParams.set('data_id', id);
+    u.searchParams.set('start_date', start);
+    u.searchParams.set('end_date', end);
+    const r = await fetch(u, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    const j = await r.json();
+    if (!Array.isArray(j.data)) throw new Error(j.msg || ('HTTP ' + r.status));
+    const rows = j.data.filter(d => d.close > 0 && d.max > 0)
+      .map(d => ({ date: d.date, o: d.open, h: d.max, l: d.min, c: d.close, v: Math.round((d.Trading_Volume || 0) / 1000) }));
+    cache[key] = rows;
+    return rows;
+  }
+
+  const dayBefore = ds => { const d = new Date(ds + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+
+  async function getDaily(id, start, end, token) {
+    const local = await fetchLocal(id);
+    let rows = local ? local.rows.filter(r => r.date >= start && r.date <= end) : [];
+    let src = local ? 'Snowball 資料庫' : '', note = '';
+    const firstLocal = local ? local.rows[0].date : null;
+    if (!local || start < firstLocal) {
+      const fEnd = local && end >= firstLocal ? dayBefore(firstLocal) : end;
+      try {
+        const older = await fetchFinMind(id, start, fEnd, token);
+        rows = older.concat(rows);
+        src = local && end >= firstLocal ? 'FinMind（較早）＋ Snowball 資料庫' : 'FinMind';
+      } catch (e) {
+        if (!rows.length) throw new Error('FinMind 讀取失敗：' + e.message);
+        note = `較早的資料抓不到（${e.message}），只顯示 ${firstLocal.replace(/-/g, '/')} 之後`;
+      }
+    }
+    return { rows, name: local ? local.name : '', src, note };
+  }
+
+  function weekKey(ds) {
+    const d = new Date(ds + 'T00:00:00Z');
+    const dow = (d.getUTCDay() + 6) % 7; // 週一=0
+    d.setUTCDate(d.getUTCDate() - dow);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function aggregate(daily, mode) {
+    const out = []; let cur = null;
+    for (const d of daily) {
+      if (!(d.c > 0) || !(d.h > 0)) continue; // 跳過停牌日
+      const key = mode === 'M' ? d.date.slice(0, 7) : mode === 'W' ? weekKey(d.date) : d.date;
+      if (!cur || cur.key !== key) {
+        cur = { key, date: d.date, o: d.o, h: d.h, l: d.l, c: d.c, v: 0 };
+        out.push(cur);
+      }
+      cur.h = Math.max(cur.h, d.h); cur.l = Math.min(cur.l, d.l);
+      cur.c = d.c; cur.date = d.date; cur.v += d.v || 0; // 張
+    }
+    return out;
+  }
+
+  // ---------- 指標 ----------
+  const sma = (a, n) => a.map((_, i) => {
+    if (i < n - 1) return null;
+    let s = 0; for (let k = i - n + 1; k <= i; k++) s += a[k]; return s / n;
+  });
+  const ema = (a, n) => { const k = 2 / (n + 1); let e = null; return a.map(v => (e = e === null ? v : e + k * (v - e))); };
+
+  function calcSAR(b, af0 = 0.02, step = 0.02, max = 0.2) {
+    const n = b.length, val = Array(n).fill(null), bullArr = Array(n).fill(null);
+    if (n < 3) return { val, bull: bullArr };
+    let bull = b[1].c >= b[0].c, af = af0;
+    let ep = bull ? Math.max(b[0].h, b[1].h) : Math.min(b[0].l, b[1].l);
+    let s = bull ? Math.min(b[0].l, b[1].l) : Math.max(b[0].h, b[1].h);
+    val[1] = s; bullArr[1] = bull;
+    for (let i = 2; i < n; i++) {
+      s = s + af * (ep - s);
+      if (bull) {
+        s = Math.min(s, b[i - 1].l, b[i - 2].l);
+        if (b[i].l < s) { bull = false; s = ep; ep = b[i].l; af = af0; }
+        else if (b[i].h > ep) { ep = b[i].h; af = Math.min(af + step, max); }
+      } else {
+        s = Math.max(s, b[i - 1].h, b[i - 2].h);
+        if (b[i].h > s) { bull = true; s = ep; ep = b[i].h; af = af0; }
+        else if (b[i].l < ep) { ep = b[i].l; af = Math.min(af + step, max); }
+      }
+      val[i] = s; bullArr[i] = bull;
+    }
+    return { val, bull: bullArr };
+  }
+
+  function calcKD(b, n = 9) {
+    const K = [], D = []; let k = 50, d = 50;
+    for (let i = 0; i < b.length; i++) {
+      let hi = -Infinity, lo = Infinity;
+      for (let j = Math.max(0, i - n + 1); j <= i; j++) { hi = Math.max(hi, b[j].h); lo = Math.min(lo, b[j].l); }
+      const rsv = hi === lo ? 50 : (b[i].c - lo) / (hi - lo) * 100;
+      k = k * 2 / 3 + rsv / 3; d = d * 2 / 3 + k / 3;
+      K.push(k); D.push(d);
+    }
+    return { K, D };
+  }
+
+  function calcMACD(c) {
+    const e12 = ema(c, 12), e26 = ema(c, 26);
+    const dif = c.map((_, i) => e12[i] - e26[i]);
+    const sig = ema(dif, 9);
+    return dif.map((v, i) => v - sig[i]);
+  }
+
+  function lights(b, ma, osc, K, D) {
+    const tr = [], mo = [], st = [];
+    for (let i = 0; i < b.length; i++) {
+      const c = b[i].c, m = ma[i], mp = i > 0 ? ma[i - 1] : null;
+      if (m === null || mp === null) tr.push(0);
+      else if (c > m && m >= mp) tr.push(1);
+      else if (c < m && m <= mp) tr.push(-1);
+      else tr.push(0);
+      const o = osc[i], op = i > 0 ? osc[i - 1] : o;
+      if (o > 0 && o >= op) mo.push(1); else if (o < 0 && o <= op) mo.push(-1); else mo.push(0);
+      if (K[i] > D[i] && K[i] >= 50) st.push(1); else if (K[i] < D[i] && K[i] < 50) st.push(-1); else st.push(0);
+    }
+    return { tr, mo, st };
+  }
+
+  // ---------- 狀態 ----------
+  let S = null; // 計算結果
+  const chart = $('chart'), over = $('overlay');
+  const ctx = chart.getContext('2d'), octx = over.getContext('2d');
+  let L = null; // 版面
+
+  async function load() {
+    const id = $('sid').value.trim();
+    const mode = $('period').value;
+    const from = $('from').value, to = $('to').value;
+    const maN = Math.max(2, parseInt($('maN').value) || 5);
+    const token = $('token').value.trim();
+    try { localStorage.setItem('finmind_token', token); } catch (e) {}
+    if (!id || !from || !to || from > to) { setStatus('請確認代號與起迄月份'); return; }
+
+    const warmYears = mode === 'M' ? 6 : mode === 'W' ? 2 : 1;
+    const fy = parseInt(from.slice(0, 4)) - warmYears;
+    const fetchStart = `${fy}${from.slice(4)}-01`;
+    const [ty, tm] = to.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+    const end = `${to}-${String(lastDay).padStart(2, '0')}`;
+
+    setStatus('讀取資料中…');
+    $('go').disabled = true;
+    try {
+      const got = await getDaily(id, fetchStart, end, token);
+      const daily = got.rows;
+      if (!daily.length) throw new Error('查無資料');
+      const all = aggregate(daily, mode);
+      const closes = all.map(x => x.c);
+      const ma = sma(closes, maN);
+      const sar = calcSAR(all);
+      const { K, D } = calcKD(all);
+      const osc = calcMACD(closes);
+      const vols = all.map(x => x.v);
+      const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
+      const lt = lights(all, ma, osc, K, D);
+      let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
+      if (i0 < 0) throw new Error('區間內沒有資料');
+      S = { id, name: got.name, src: got.src, note: got.note, mode, maN, all, ma, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      setStatus(null);
+      draw();
+      showInfo(S.i1);
+    } catch (e) {
+      setStatus('讀取失敗：' + e.message + '（若是次數限制，可填 FinMind Token 再試）');
+    } finally { $('go').disabled = false; }
+  }
+
+  function setStatus(t) { const el = $('status'); if (t) { el.textContent = t; el.style.display = 'flex'; } else el.style.display = 'none'; }
+
+  // ---------- 繪圖 ----------
+  const fmt = (v, d = 2) => v === null || v === undefined || isNaN(v) ? '-' : v.toFixed(d);
+  const fmtVol = v => v >= 1e4 ? (v / 1e4).toFixed(1) + '萬' : Math.round(v).toLocaleString();
+
+  function layout() {
+    const W = $('wrap').clientWidth;
+    const right = 78, left = 8, top = 22;
+    const plotW = W - left - right;
+    const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
+    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = 110, H3 = 100, LR = 22;
+    const y1 = top, y2 = y1 + H1 + 8, y3 = y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = y4 + LR * 3 + 4;
+    const H = yAxis + 26;
+    return { W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
+  }
+
+  function sizeCanvas(c, W, H) {
+    const r = window.devicePixelRatio || 1;
+    c.width = Math.round(W * r); c.height = Math.round(H * r);
+    c.style.width = W + 'px'; c.style.height = H + 'px';
+    const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return g;
+  }
+
+  function niceTicks(lo, hi, n) {
+    const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const st = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) || raw;
+    const t = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) t.push(v); return t;
+  }
+
+  function draw() {
+    if (!S || $('wrap').clientWidth < 200) return;
+    L = layout();
+    const g = sizeCanvas(chart, L.W, L.H); sizeCanvas(over, L.W, L.H);
+    const { all, i0, i1 } = S, N = i1 - i0 + 1;
+    const bw = L.barArea / N;
+    const xOf = i => L.left + (i - i0 + 0.5) * bw;
+    L.bw = bw; L.xOf = xOf; L.N = N;
+    g.clearRect(0, 0, L.W, L.H);
+    g.font = '11px system-ui,sans-serif';
+
+    // ===== 主圖範圍 =====
+    let lo = Infinity, hi = -Infinity;
+    for (let i = i0; i <= i1; i++) {
+      lo = Math.min(lo, all[i].l); hi = Math.max(hi, all[i].h);
+      const s = S.sar.val[i]; if (s !== null) { lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const yP = v => L.y1 + (hi - v) / (hi - lo) * L.H1;
+    L.yP = yP; L.lo = lo; L.hi = hi;
+
+    panelFrame(g, L.y1, L.H1);
+    for (const t of niceTicks(lo, hi, 6)) {
+      const y = yP(t); hline(g, y, COL.grid);
+      axisLabel(g, t.toFixed(t < 100 ? 2 : 0), y);
+    }
+    yearGrid(g, L.y1, L.yAxis - L.y1);
+
+    // 分價量
+    drawProfile(g, lo, hi, yP);
+
+    // SAR
+    for (let i = i0; i <= i1; i++) {
+      const s = S.sar.val[i]; if (s === null) continue;
+      g.fillStyle = S.sar.bull[i] ? COL.sarUp : COL.sarDn;
+      g.beginPath(); g.arc(xOf(i), yP(s), Math.max(1.5, Math.min(3, bw * 0.15)), 0, Math.PI * 2); g.fill();
+    }
+    // K 棒
+    for (let i = i0; i <= i1; i++) {
+      const b = all[i], x = xOf(i), up = b.c >= b.o;
+      const bwid = Math.max(1, bw * 0.62);
+      g.strokeStyle = up ? COL.upEdge : COL.dnEdge; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(Math.round(x) + .5, yP(b.h)); g.lineTo(Math.round(x) + .5, yP(b.l)); g.stroke();
+      const yo = yP(b.o), yc = yP(b.c), top = Math.min(yo, yc), h = Math.max(1, Math.abs(yo - yc));
+      g.fillStyle = up ? COL.upBody : COL.dnBody;
+      g.fillRect(x - bwid / 2, top, bwid, h);
+      if (bwid > 3) g.strokeRect(Math.round(x - bwid / 2) + .5, Math.round(top) + .5, Math.round(bwid) - 1, Math.max(0, Math.round(h) - 1));
+    }
+    // 均線
+    line(g, i => S.ma[i], yP, COL.ma, 1.6);
+    // 高低點標籤
+    drawPivots(g, yP);
+
+    // ===== 成交量 =====
+    panelFrame(g, L.y2, L.H2);
+    let vmax = 0; for (let i = i0; i <= i1; i++) vmax = Math.max(vmax, all[i].v);
+    const yV = v => L.y2 + L.H2 - v / vmax * (L.H2 - 6);
+    L.yV = yV;
+    for (let i = i0; i <= i1; i++) {
+      const up = i > 0 ? all[i].c >= all[i - 1].c : all[i].c >= all[i].o;
+      g.fillStyle = up ? COL.volUp : COL.volDn;
+      const bwid = Math.max(1, bw * 0.75), y = yV(all[i].v);
+      g.fillRect(xOf(i) - bwid / 2, y, bwid, L.y2 + L.H2 - y);
+    }
+    line(g, i => S.vma5[i], yV, COL.volMa5, 1.4);
+    line(g, i => S.vma20[i], yV, COL.volMa20, 1.4);
+    axisLabel(g, fmtVol(vmax), L.y2 + 8); axisLabel(g, '0', L.y2 + L.H2 - 4);
+    legend(g, L.y2, [['量(張)', '#6b7280'], ['MA5', COL.volMa5], ['MA20', COL.volMa20]]);
+
+    // ===== KD =====
+    panelFrame(g, L.y3, L.H3);
+    const yK = v => L.y3 + 4 + (100 - v) / 100 * (L.H3 - 8);
+    L.yK = yK;
+    g.setLineDash([4, 4]);
+    for (const t of [20, 50, 80]) { hline(g, yK(t), '#cbd5e1'); axisLabel(g, String(t), yK(t)); }
+    g.setLineDash([]);
+    line(g, i => S.K[i], yK, COL.K, 1.4);
+    line(g, i => S.D[i], yK, COL.D, 1.4);
+    legend(g, L.y3, [['KD(9)', '#6b7280'], ['K', COL.K], ['D', COL.D]]);
+
+    // ===== 燈號 =====
+    const rows = [['趨勢燈號', S.lt.tr], ['動能燈號', S.lt.mo], ['強弱燈號', S.lt.st]];
+    rows.forEach(([name, arr], r) => {
+      const y = L.y4 + r * L.LR;
+      g.strokeStyle = '#d1d5db'; g.strokeRect(L.left + .5, y + .5, L.plotW, L.LR);
+      const rad = Math.max(1.5, Math.min(L.LR * 0.32, bw * 0.42));
+      for (let i = i0; i <= i1; i++) {
+        g.fillStyle = COL.lt[arr[i]];
+        g.beginPath(); g.arc(xOf(i), y + L.LR / 2, rad, 0, Math.PI * 2); g.fill();
+        if (rad > 3) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = .6; g.stroke(); g.lineWidth = 1; }
+      }
+      g.fillStyle = COL.axis; g.font = 'bold 12px system-ui,sans-serif';
+      g.fillText(name, L.left + L.plotW + 8, y + L.LR / 2 + 4);
+      g.font = '11px system-ui,sans-serif';
+    });
+
+    // ===== X 軸 =====
+    g.fillStyle = COL.axis;
+    for (const [i, label] of xTicks()) g.fillText(label, xOf(i) + 2, L.yAxis + 16);
+    g.strokeStyle = COL.sep; hline(g, L.yAxis + .5, COL.sep);
+
+    // 標題
+    g.fillStyle = COL.axis; g.font = 'bold 13px system-ui,sans-serif';
+    const ttl = `${S.id} ${S.name}（${{ M: '月', W: '週', D: '日' }[S.mode]}）`;
+    g.fillText(ttl, L.left + 4, 15);
+    g.fillStyle = COL.ma; g.font = '12px system-ui,sans-serif';
+    g.fillText(`— MA${S.maN}`, L.left + 14 + g.measureText(ttl).width, 15);
+    g.fillStyle = '#9ca3af'; g.font = '11px system-ui,sans-serif'; g.textAlign = 'right';
+    g.fillText(`資料：${S.src}${S.note ? '｜' + S.note : ''}`, L.left + L.plotW, 15); g.textAlign = 'left';
+  }
+
+  function panelFrame(g, y, h) {
+    g.strokeStyle = COL.sep; g.lineWidth = 1;
+    g.strokeRect(L.left + .5, y + .5, L.plotW, h);
+  }
+  function hline(g, y, c) { g.strokeStyle = c; g.beginPath(); g.moveTo(L.left, Math.round(y) + .5); g.lineTo(L.left + L.plotW, Math.round(y) + .5); g.stroke(); }
+  function axisLabel(g, t, y) { g.fillStyle = COL.axis; g.font = '11px system-ui,sans-serif'; g.fillText(t, L.left + L.plotW + 6, y + 4); }
+  function legend(g, y, items) {
+    let x = L.left + 6; g.font = '11px system-ui,sans-serif';
+    for (const [t, c] of items) { g.fillStyle = c; g.fillText(t, x, y + 13); x += g.measureText(t).width + 10; }
+  }
+  function line(g, f, yf, color, w) {
+    g.strokeStyle = color; g.lineWidth = w; g.beginPath(); let on = false;
+    for (let i = S.i0; i <= S.i1; i++) {
+      const v = f(i); if (v === null || v === undefined || isNaN(v)) { on = false; continue; }
+      const x = L.xOf(i), y = yf(v); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true;
+    }
+    g.stroke(); g.lineWidth = 1;
+  }
+  function xTicks() {
+    const t = [], { all, i0, i1, mode } = S;
+    const span = i1 - i0;
+    const byYear = mode !== 'D' || span > 500;
+    for (let i = i0 + 1; i <= i1; i++) {
+      const a = all[i - 1].date, b = all[i].date;
+      if (byYear ? a.slice(0, 4) !== b.slice(0, 4) : a.slice(0, 7) !== b.slice(0, 7))
+        t.push([i, byYear ? b.slice(0, 4) : b.slice(0, 7).replace('-', '/')]);
+    }
+    return t;
+  }
+  function yearGrid(g, y, h) {
+    g.strokeStyle = COL.grid;
+    for (const [i] of xTicks()) {
+      const x = Math.round(L.xOf(i) - L.bw / 2) + .5;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); g.stroke();
+    }
+  }
+
+  function drawPivots(g, yP) {
+    const { all, i0, i1 } = S, n = S.mode === 'D' ? 10 : 6;
+    g.font = '11px system-ui,sans-serif';
+    const tag = (txt, x, y, color, below) => {
+      const w = g.measureText(txt).width + 8, h = 16;
+      const bx = Math.min(Math.max(x - w / 2, L.left + 2), L.left + L.barArea - w);
+      const by = below ? y + 4 : y - h - 4;
+      g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(bx, by, w, h);
+      g.strokeStyle = color; g.strokeRect(Math.round(bx) + .5, Math.round(by) + .5, Math.round(w), h);
+      g.fillStyle = color; g.fillText(txt, bx + 4, by + 12);
+    };
+    for (let i = i0; i <= i1; i++) {
+      let isH = true, isL = true;
+      for (let j = Math.max(i0, i - n); j <= Math.min(i1, i + n); j++) {
+        if (j === i) continue;
+        if (j < i ? all[j].h >= all[i].h : all[j].h > all[i].h) isH = false;
+        if (j < i ? all[j].l <= all[i].l : all[j].l < all[i].l) isL = false;
+      }
+      if (isH) tag(fmt(all[i].h), L.xOf(i), yP(all[i].h), '#1d4ed8', false);
+      if (isL) tag(fmt(all[i].l), L.xOf(i), yP(all[i].l), '#dc2626', true);
+    }
+  }
+
+  function drawProfile(g, lo, hi, yP) {
+    const { all, i0, i1 } = S, bins = 70, step = (hi - lo) / bins, vol = Array(bins).fill(0);
+    for (let i = i0; i <= i1; i++) {
+      const b = all[i];
+      const a = Math.max(0, Math.floor((b.l - lo) / step)), z = Math.min(bins - 1, Math.floor((b.h - lo) / step));
+      const share = b.v / (z - a + 1);
+      for (let k = a; k <= z; k++) vol[k] += share;
+    }
+    const vmax = Math.max(...vol), x0 = L.left + L.barArea, wMax = L.plotW - L.barArea - 4;
+    let poc = 0;
+    vol.forEach((v, k) => { if (v > vol[poc]) poc = k; });
+    for (let k = 0; k < bins; k++) {
+      const w = vol[k] / vmax * wMax;
+      const yb = yP(lo + k * step), yt = yP(lo + (k + 1) * step);
+      g.fillStyle = k === poc ? 'rgba(229,57,53,.85)' : 'rgba(55,65,81,.55)';
+      g.fillRect(L.left + L.plotW - w, yt + 0.5, w, Math.max(1, yb - yt - 1));
+    }
+    const pp = lo + (poc + 0.5) * step, y = yP(pp);
+    g.strokeStyle = '#e53935'; g.setLineDash([5, 3]);
+    g.beginPath(); g.moveTo(x0 - L.barArea * 0.15, y); g.lineTo(L.left + L.plotW, y); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#e53935'; g.fillRect(L.left + L.plotW + 2, y - 9, L.right - 6, 18);
+    g.fillStyle = '#fff'; g.font = 'bold 11px system-ui,sans-serif'; g.fillText(fmt(pp), L.left + L.plotW + 6, y + 4);
+    g.font = '11px system-ui,sans-serif';
+    g.fillStyle = COL.axis; g.fillText('分價量', x0 + 6, L.y1 + 14);
+  }
+
+  // ---------- 十字線 / 資訊列 ----------
+  function showInfo(i) {
+    const b = S.all[i], p = i > 0 ? S.all[i - 1].c : null;
+    const ch = p ? b.c - p : 0, pct = p ? ch / p * 100 : 0;
+    const cls = ch > 0 ? 'up' : ch < 0 ? 'dn' : '';
+    const ltName = { 1: '紅', 0: '黃', '-1': '綠' };
+    const dot = v => `<span class="dot" style="background:${COL.lt[v]}"></span>${ltName[v]}`;
+    $('info').innerHTML =
+      `<b>${S.id} ${S.name}</b><span class="mu">日期</span><b>${b.date.replace(/-/g, '/')}</b>` +
+      `<span>開 <b>${fmt(b.o)}</b></span><span>高 <b class="up">${fmt(b.h)}</b></span>` +
+      `<span>低 <b class="dn">${fmt(b.l)}</b></span><span>收 <b class="${cls}">${fmt(b.c)}</b></span>` +
+      `<span>漲跌 <b class="${cls}">${ch >= 0 ? '+' : ''}${fmt(ch)}（${pct >= 0 ? '+' : ''}${fmt(pct)}%）</b></span>` +
+      `<span>量 <b>${Math.round(b.v).toLocaleString()}</b> 張</span>` +
+      `<span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>SAR <b>${fmt(S.sar.val[i])}</b></span>` +
+      `<span>K <b>${fmt(S.K[i])}</b> D <b>${fmt(S.D[i])}</b></span>` +
+      `<span>趨勢${dot(S.lt.tr[i])} 動能${dot(S.lt.mo[i])} 強弱${dot(S.lt.st[i])}</span>`;
+  }
+
+  function onMove(e) {
+    if (!S || !L) return;
+    const r = over.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const g = octx; g.clearRect(0, 0, L.W, L.H);
+    if (x < L.left || x > L.left + L.barArea) return;
+    const i = Math.min(S.i1, Math.max(S.i0, S.i0 + Math.floor((x - L.left) / L.bw)));
+    const cx = Math.round(L.xOf(i)) + .5;
+    g.strokeStyle = 'rgba(55,65,81,.6)'; g.setLineDash([3, 3]);
+    g.beginPath(); g.moveTo(cx, L.y1); g.lineTo(cx, L.yAxis); g.stroke();
+    if (y >= L.y1 && y <= L.y1 + L.H1) {
+      g.beginPath(); g.moveTo(L.left, Math.round(y) + .5); g.lineTo(L.left + L.plotW, Math.round(y) + .5); g.stroke();
+      const v = L.hi - (y - L.y1) / L.H1 * (L.hi - L.lo);
+      g.setLineDash([]); g.fillStyle = '#374151'; g.fillRect(L.left + L.plotW + 2, y - 9, L.right - 6, 18);
+      g.fillStyle = '#fff'; g.font = '11px system-ui,sans-serif'; g.fillText(fmt(v), L.left + L.plotW + 6, y + 4);
+    }
+    g.setLineDash([]);
+    showInfo(i);
+  }
+
+  over.addEventListener('mousemove', onMove);
+  over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) showInfo(S.i1); });
+  $('go').addEventListener('click', load);
+  ['sid', 'maN'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); report(); }, 120); });
+  // 放在 Snowball 分頁裡（iframe）時，把高度回報給外層，讓分頁不會出現內捲軸
+  function report() { if (parent !== window) parent.postMessage({ taHeight: document.documentElement.scrollHeight }, '*'); }
+  new ResizeObserver(report).observe(document.body);
+  load();
+})();
+</script>
+</body>
+</html>
