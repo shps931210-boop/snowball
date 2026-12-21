@@ -58,7 +58,7 @@
   <div><b>強弱燈</b>（KD，節奏中等）：K ≥ 50 且 K &gt; D → 紅；K &lt; 50 且 K &lt; D → 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（漲跌＋成交量，節奏最快）：收漲 → 紅；收跌 → 綠；量縮到 5 日均量七成以下或平盤 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
-  <div><b>趨勢三階段</b>：先依 15 日均線的轉折把走勢切成上漲段、下跌段，再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖上的點就是這一輪波段每根 K 棒的多空點（顏色同上方），藍圈＝游標指到的那根。</div>
+  <div><b>趨勢三階段</b>：先依 5 日均線的轉折把走勢切成上漲段、下跌段（比 15 日線反應快），再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖的藍圈＝游標指到那根 K 棒所在的階段。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div></div>
 
@@ -216,11 +216,11 @@ if (parent !== window) document.documentElement.classList.add('embed');
   ];
   // 依多空線（15 日均線）的整體波段判斷階段：先用轉折把均線切成上漲段／下跌段，
   // 再看這根 K 棒在波段中的位置、均線斜率有沒有變緩、紅黑點有沒有反覆
-  function calcStages(b, dots) {
-    const n = b.length, m = dots.val, out = Array(n).fill(0);
+  function calcStages(b, dots, line) {
+    const n = b.length, m = line, out = Array(n).fill(0);
     let rng = 0, cnt = 0;
     for (const x of b) { rng += (x.h - x.l) / x.c; cnt++; }
-    const thr = Math.max(0.02, 0.5 * rng / Math.max(1, cnt));
+    const thr = Math.max(0.015, 0.3 * rng / Math.max(1, cnt));
     let dir = null, ext = null, extI = -1, legStart = -1, prev = -1, confI = -1, maxRank = 0, run = 0;
     const legs = [];
     for (let i = 0; i < n; i++) {
@@ -354,7 +354,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5);
       const sar = calcDots(all, lt, ma);
-      const stg = calcStages(all, sar), stage = stg.st, legs = stg.legs;
+      const stg = calcStages(all, sar, maLine), stage = stg.st, legs = stg.legs;
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
       S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
@@ -584,27 +584,14 @@ if (parent !== window) document.documentElement.classList.add('embed');
     // 圖：上方 70%，說明在下方
     const x0 = 22, w = W - 44, y0 = 40, h = 120;
     const P = SNODE.map(([x, y]) => [x0 + x * w, y0 + y * h]), pts = catmull(P, 30);
-    // 底圖：淡灰色的路徑
-    g.strokeStyle = '#e5e7eb'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath();
-    pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.lineWidth = 1;
-    // 這一輪波段（上漲段＋下跌段）裡每根 K 棒的多空點，依它的階段放到路徑上，顏色跟上面 K 線圖一樣
-    const posAt = t => { const q = Math.round(t * 30); return pts[Math.max(0, Math.min(pts.length - 1, q))]; };
-    let li = S.legs.findIndex(L2 => i >= L2.start && i <= L2.end && !(i === L2.end && S.legs.indexOf(L2) < S.legs.length - 1));
-    if (li < 0) li = S.legs.length - 1;
-    const lg = S.legs[li], up = lg && lg.dir === 1 ? lg : S.legs[li - 1], dn = lg && lg.dir === 1 ? S.legs[li + 1] : lg;
-    const c0 = up ? up.start : (dn ? dn.start : i), c1 = dn ? dn.end : (up ? up.end : i);
-    const groups = {};
-    for (let j = Math.max(c0, S.i0 - 400); j <= c1; j++) { if (S.sar.val[j] === null) continue; (groups[S.stage[j]] = groups[S.stage[j]] || []).push(j); }
-    let hp = null;
-    for (const k in groups) {
-      const arr = groups[k], kk = +k, a = Math.max(0, kk - 0.45), z = Math.min(10, kk + 0.45);
-      arr.forEach((j, q) => {
-        const t = arr.length === 1 ? kk : a + (z - a) * q / (arr.length - 1);
-        const [x, y] = posAt(t);
-        g.fillStyle = S.sar.bull[j] ? COL.sarUp : COL.sarDn;
-        g.beginPath(); g.arc(x, y, arr.length > 25 ? 1.8 : 2.8, 0, Math.PI * 2); g.fill();
-        if (j === i) hp = [x, y];
-      });
+    let acc = 10, cnt = 0;
+    for (let k = 1; k < pts.length; k++) {
+      acc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+      if (acc < 10) continue; acc = 0; cnt++;
+      const node = Math.round(pts[k][2]), alt = [3, 4, 8, 9].includes(node);
+      const red = alt ? cnt % 2 === 0 : [0, 1, 2, 10].includes(node);
+      g.fillStyle = red ? COL.sarUp : COL.sarDn;
+      g.beginPath(); g.arc(pts[k][0], pts[k][1], 2.4, 0, Math.PI * 2); g.fill();
     }
     g.font = '10.5px system-ui,sans-serif';
     P.forEach(([x, y], k) => {
@@ -617,7 +604,8 @@ if (parent !== window) document.documentElement.classList.add('embed');
     });
     // 標出目前階段
     const k = S.stage[i], st = STAGES[k];
-    for (const [x, y] of [hp || P[k]]) {
+    for (const m of (k === 0 || k === 10 ? [0, 10] : [k])) {
+      const [x, y] = P[m];
       g.fillStyle = 'rgba(37,99,235,.18)'; g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#2563eb'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 8.5, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
     }
@@ -632,8 +620,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     g.fillStyle = '#374151'; g.font = '12px system-ui,sans-serif';
     y = wrapText(g, st.d, 12, y + 20, W - 24, 16);
     g.fillStyle = '#6b7280';
-    const legTxt = lg ? `${lg.dir === 1 ? '上漲段' : '下跌段'}第 ${i - lg.start + 1} 根` : '';
-    wrapText(g, `多空線：${S.sar.bull[i] ? '紅點' : '黑點'}（${S.sar.why[i]}）　${legTxt}`, 12, y + 2, W - 24, 16);
+    wrapText(g, `多空線：${S.sar.bull[i] ? '紅點' : '黑點'}（${S.sar.why[i]}）`, 12, y + 2, W - 24, 16);
   }
 
   function drawPivots(g, yP) {
