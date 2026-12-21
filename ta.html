@@ -57,7 +57,7 @@
   <div><b>趨勢燈</b>（15 日均線＋KD）：15 日線向下 → 綠，但收盤站上 5 日線就先變黃；15 日線向上 → 紅，但收盤跌破 5 日線就先變黃；15 日線走平（轉折區）→ 黃。</div>
   <div><b>強弱燈</b>（KD，節奏中等）：K &gt; D 且（K ≥ 50 或收盤站上 5 日線）→ 紅；K &lt; D 且（K &lt; 50 或收盤跌破 5 日線）→ 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（漲跌＋成交量，節奏最快）：收漲 → 紅；收跌 → 綠；量縮到 5 日均量七成以下或平盤 → 黃。</div>
-  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看動能燈＋強弱燈：兩個合起來偏多（紅燈多於綠燈）→ 紅點；偏空 → 黑點；打平再看 K 是否大於 D。所以下跌中出現反彈、動能轉強時會變紅點，轉弱再變回黑點。</div>
+  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，每根 K 棒在 15 日均線的位置點一個點。顏色看動能燈＋強弱燈：兩個合起來偏多（紅燈多於綠燈）→ 紅點；偏空 → 黑點；打平再看 K 是否大於 D。所以下跌中出現反彈、動能轉強時會變紅點，轉弱再變回黑點。</div>
   <div><b>趨勢三階段</b>：先依 5 日均線的轉折把走勢切成上漲段、下跌段（比 15 日線反應快），再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖的藍圈＝游標指到那根 K 棒所在的階段。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div></div>
@@ -381,7 +381,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const right = 78, left = 8, top = 22;
     const plotW = W - left - right;
     const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
-    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = 110, H3 = 100, LR = 22;
+    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = 110, H3 = 100, LR = 26;
     const y1 = top, y2 = y1 + H1 + 8, y3 = y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = y4 + LR * 3 + 4;
     const H = yAxis + 26;
     return { W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
@@ -443,7 +443,6 @@ if (parent !== window) document.documentElement.classList.add('embed');
       if (bwid > 3) g.strokeRect(Math.round(x - bwid / 2) + .5, Math.round(top) + .5, Math.round(bwid) - 1, Math.max(0, Math.round(h) - 1));
     }
     // 多空線：細的均線＋紅黑點
-    line(g, i => S.ma[i], yP, 'rgba(107,114,128,.55)', 1);
     line(g, i => S.maLine[i], yP, COL.ma, 1.6);
     for (let i = i0; i <= i1; i++) {
       const s = S.sar.val[i]; if (s === null) continue;
@@ -485,7 +484,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     rows.forEach(([name, arr], r) => {
       const y = L.y4 + r * L.LR;
       g.strokeStyle = '#d1d5db'; g.strokeRect(L.left + .5, y + .5, L.plotW, L.LR);
-      const rad = Math.max(1.5, Math.min(L.LR * 0.32, bw * 0.42));
+      const rad = Math.max(2, Math.min(L.LR * 0.4, bw * 0.47));
       for (let i = i0; i <= i1; i++) {
         g.fillStyle = COL.lt[arr[i]];
         g.beginPath(); g.arc(xOf(i), y + L.LR / 2, rad, 0, Math.PI * 2); g.fill();
