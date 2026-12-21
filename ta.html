@@ -21,8 +21,12 @@
   #wrap canvas{display:block;width:100%}
   #overlay{position:absolute;left:0;top:0;cursor:crosshair}
   #status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--muted);background:rgba(255,255,255,.85);text-align:center;padding:20px}
-  .rules{margin:0 12px 24px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:13px;line-height:1.8;color:#374151}
-  .rules h2{font-size:14px;margin:0 0 4px}
+  .bottom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 12px 24px;align-items:start}
+  @media(max-width:900px){.bottom{grid-template-columns:1fr}}
+  .stagebox{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .stagebox canvas{display:block;width:100%}
+  .rules{margin:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-size:11.5px;line-height:1.6;color:#4b5563}
+  .rules h2{font-size:12.5px;margin:0 0 2px}
   .embed h1{display:none} .embed body{background:transparent}
   .dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 2px}
 </style>
@@ -45,6 +49,8 @@
   <canvas id="overlay"></canvas>
   <div id="status">載入中…</div>
 </div>
+<div class="bottom">
+<div class="stagebox"><canvas id="stage"></canvas></div>
 <div class="rules">
   <h2>燈號規則（自訂版本）</h2>
   <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
@@ -52,8 +58,10 @@
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
+  <div><b>趨勢三階段</b>：依多空線的點判斷——連續紅點上揚＝多方佈局、紅黑反覆＝警戒、點位走緩＝2.5 階段、黑點走平＝多方退場；空方反過來。滑鼠指到哪根 K 棒，左邊的階段圖就圈出所在階段。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
-</div>
+</div></div>
+
 
 <script>
 if (parent !== window) document.documentElement.classList.add('embed');
@@ -192,6 +200,45 @@ if (parent !== window) document.documentElement.classList.add('embed');
     return { val, bull, why };
   }
 
+  // 趨勢三階段：0 空手等待／1 0.5 上揚／2 多方佈局／3 多方警戒／4 2.5 趨緩／5 多方退場／6 下跌0.5／7 空方佈局／8 空方警戒／9 下跌2.5／10 空方回補
+  const STAGES = [
+    { t: '0 階段（空轉多）', d: '空方衰竭後，方向還不明', a: '空手等待', up: true },
+    { t: '0.5 階段（上揚）', d: '行為改變中，紅點開始上揚', a: '準備進入', up: true },
+    { t: '① 多方佈局期', d: '波段轉強，連續紅點上揚', a: '可佈局／續抱', up: true },
+    { t: '② 多方警戒期', d: '波段轉弱，紅黑點反覆出現', a: '趨勢向上、行為不變；跌破 5MA 減碼', up: true, ma5: true },
+    { t: '2.5 階段（趨緩）', d: '行為改變中，點位走緩', a: '破 5MA 賣 1/2', up: true, ma5: true },
+    { t: '③ 多方退場期', d: '波段衰竭，黑點走平；多轉空、行為不明', a: '出場', up: false },
+    { t: '下跌 0.5 階段（下滑）', d: '行為改變中，黑點開始下滑', a: '不進場', up: false },
+    { t: '① 空方佈局期', d: '空頭轉強，連續黑點下滑', a: '空手', up: false },
+    { t: '② 空方警戒期', d: '空頭轉弱，紅黑點反覆出現', a: '空手觀望', up: false },
+    { t: '下跌 2.5 階段（趨緩）', d: '行為改變中，黑點走緩', a: '空手觀望', up: false },
+    { t: '③ 空方回補期', d: '空頭衰竭，紅點走平', a: '空手等待，留意轉多', up: true }
+  ];
+  function calcStages(b, dots) {
+    const n = b.length, out = Array(n).fill(0);
+    let run = 0, ctx = null;
+    for (let i = 0; i < n; i++) {
+      const c = dots.bull[i] ? 1 : -1;
+      run = i > 0 && dots.bull[i] === dots.bull[i - 1] ? run + 1 : 1;
+      if (run >= 3) ctx = c;
+      const side = ctx === null ? c : ctx;
+      let flips = 0;
+      for (let j = Math.max(1, i - 5); j <= i; j++) if (dots.bull[j] !== dots.bull[j - 1]) flips++;
+      let rng = 0, m = 0;
+      for (let j = Math.max(0, i - 11); j <= i; j++) { rng += (b[j].h - b[j].l) / b[j].c; m++; }
+      const thr = 0.25 * rng / m;
+      let slope;
+      if (run >= 2) { const k = Math.min(2, run - 1); slope = (dots.val[i] - dots.val[i - k]) / dots.val[i - k] / k; }
+      else slope = i > 0 ? (b[i].c - b[i - 1].c) / b[i - 1].c : 0;
+      let st;
+      if (flips >= 2 && run < 3) st = side === 1 ? 3 : 8;
+      else if (c === 1) st = side === 1 ? (slope > thr ? 2 : 4) : (slope > thr ? 1 : 10);
+      else st = side === -1 ? (slope < -thr ? 7 : 9) : (slope < -thr ? 6 : 5);
+      out[i] = st;
+    }
+    return out;
+  }
+
   function calcKD(b, n = 9) {
     const K = [], D = []; let k = 50, d = 50;
     for (let i = 0; i < b.length; i++) {
@@ -270,9 +317,10 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5);
       const sar = calcDots(all, lt, ma);
+      const stage = calcStages(all, sar);
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
-      S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, stage, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
       setStatus(null);
       draw();
       showInfo(S.i1);
@@ -423,6 +471,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     g.fillStyle = COL.sarUp; g.beginPath(); g.arc(dx, 11, 3, 0, Math.PI * 2); g.fill();
     g.fillStyle = COL.sarDn; g.beginPath(); g.arc(dx + 9, 11, 3, 0, Math.PI * 2); g.fill();
     g.fillStyle = COL.axis; g.fillText(`多空線（MA${S.maN}）`, dx + 17, 15);
+    drawStage(S.i1);
     g.fillStyle = '#9ca3af'; g.font = '11px system-ui,sans-serif'; g.textAlign = 'right';
     g.fillText(`資料：${S.src}${S.note ? '｜' + S.note : ''}`, L.left + L.plotW, 15); g.textAlign = 'left';
   }
@@ -462,6 +511,79 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const x = Math.round(L.xOf(i) - L.bw / 2) + .5;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); g.stroke();
     }
+  }
+
+  // ---------- 趨勢三階段圖（燈號規則左邊，跟游標聯動）----------
+  const SNODE = [[.03, .88], [.13, .76], [.24, .52], [.33, .3], [.41, .14], [.5, .05], [.59, .14], [.67, .34], [.76, .56], [.86, .76], [.97, .88]];
+  const stageCv = $('stage');
+  function catmull(p, steps) {
+    const out = [];
+    for (let k = 0; k < p.length - 1; k++) {
+      const p0 = p[Math.max(0, k - 1)], p1 = p[k], p2 = p[k + 1], p3 = p[Math.min(p.length - 1, k + 2)];
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps, t2 = t * t, t3 = t2 * t;
+        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+        out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1]), k + t]);
+      }
+    }
+    out.push([...p[p.length - 1], p.length - 1]);
+    return out;
+  }
+  function wrapText(g, text, x, y, maxW, lh) {
+    let line = '';
+    for (const ch of text) {
+      if (g.measureText(line + ch).width > maxW && line) { g.fillText(line, x, y); y += lh; line = ch; } else line += ch;
+    }
+    if (line) { g.fillText(line, x, y); y += lh; }
+    return y;
+  }
+  function drawStage(i) {
+    if (!S) return;
+    const W = stageCv.parentElement.clientWidth; if (W < 200) return;
+    const H = 250, g = sizeCanvas(stageCv, W, H);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = COL.axis; g.font = 'bold 12.5px system-ui,sans-serif';
+    g.fillText('趨勢三階段（多空線）', 12, 20);
+    // 圖：上方 70%，說明在下方
+    const x0 = 22, w = W - 44, y0 = 40, h = 120;
+    const P = SNODE.map(([x, y]) => [x0 + x * w, y0 + y * h]), pts = catmull(P, 30);
+    let acc = 10, cnt = 0;
+    for (let k = 1; k < pts.length; k++) {
+      acc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+      if (acc < 10) continue; acc = 0; cnt++;
+      const node = Math.round(pts[k][2]), alt = [3, 4, 8, 9].includes(node);
+      const red = alt ? cnt % 2 === 0 : [0, 1, 2, 10].includes(node);
+      g.fillStyle = red ? COL.sarUp : COL.sarDn;
+      g.beginPath(); g.arc(pts[k][0], pts[k][1], 2.4, 0, Math.PI * 2); g.fill();
+    }
+    g.font = '10.5px system-ui,sans-serif';
+    P.forEach(([x, y], k) => {
+      const t = STAGES[k].t.replace(/（.*）/, ''); g.fillStyle = STAGES[k].up ? '#b91c1c' : '#111827';
+      if (k === 5) { g.textAlign = 'center'; g.fillText(t, x, y - 8); }
+      else if (k === 0 || k === 10) { g.textAlign = k === 0 ? 'left' : 'right'; g.fillText(t, x, y + 17); }
+      else if (k < 5) { g.textAlign = 'right'; g.fillText(t, x - 8, y + 4); }
+      else { g.textAlign = 'left'; g.fillText(t, x + 8, y + 4); }
+      g.textAlign = 'left';
+    });
+    // 標出目前階段
+    const k = S.stage[i], st = STAGES[k];
+    for (const m of (k === 0 || k === 10 ? [0, 10] : [k])) {
+      const [x, y] = P[m];
+      g.fillStyle = 'rgba(37,99,235,.18)'; g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#2563eb'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 8.5, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
+    }
+    // 下方說明
+    let y = 196;
+    g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(12, 178.5); g.lineTo(W - 12, 178.5); g.stroke();
+    g.fillStyle = '#6b7280'; g.font = '12px system-ui,sans-serif';
+    g.fillText(S.all[i].date.replace(/-/g, '/'), 12, y);
+    const dw = g.measureText(S.all[i].date).width + 14;
+    g.fillStyle = st.up ? '#b91c1c' : '#111827'; g.font = 'bold 15px system-ui,sans-serif';
+    g.fillText(st.t, 12 + dw, y);
+    g.fillStyle = '#374151'; g.font = '12px system-ui,sans-serif';
+    y = wrapText(g, st.d, 12, y + 20, W - 24, 16);
+    g.fillStyle = '#6b7280';
+    wrapText(g, `多空線：${S.sar.bull[i] ? '紅點' : '黑點'}（${S.sar.why[i]}）`, 12, y + 2, W - 24, 16);
   }
 
   function drawPivots(g, yP) {
@@ -540,7 +662,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       `<span>低 <b class="dn">${fmt(b.l)}</b></span><span>收 <b class="${cls}">${fmt(b.c)}</b></span>` +
       `<span>漲跌 <b class="${cls}">${ch >= 0 ? '+' : ''}${fmt(ch)}（${pct >= 0 ? '+' : ''}${fmt(pct)}%）</b></span>` +
       `<span>量 <b>${Math.round(b.v).toLocaleString()}</b> 張</span>` +
-      `<span>MA${S.maS} <b>${fmt(S.maLine[i])}</b></span><span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>多空線 <b class="${S.sar.bull[i] ? 'up' : ''}">${S.sar.bull[i] ? '紅' : '黑'}</b></span>` +
+      `<span>MA${S.maS} <b>${fmt(S.maLine[i])}</b></span><span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>階段 <b>${STAGES[S.stage[i]].t}</b></span><span>多空線 <b class="${S.sar.bull[i] ? 'up' : ''}">${S.sar.bull[i] ? '紅' : '黑'}</b></span>` +
       `<span>K <b>${fmt(S.K[i])}</b> D <b>${fmt(S.D[i])}</b></span>` +
       `<span>趨勢${dot(S.lt.tr[i])} 動能${dot(S.lt.mo[i])} 強弱${dot(S.lt.st[i])}</span>`;
   }
@@ -561,11 +683,12 @@ if (parent !== window) document.documentElement.classList.add('embed');
       g.fillStyle = '#fff'; g.font = '11px system-ui,sans-serif'; g.fillText(fmt(v), L.left + L.plotW + 6, y + 4);
     }
     g.setLineDash([]);
+    drawStage(i);
     showInfo(i);
   }
 
   over.addEventListener('mousemove', onMove);
-  over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) showInfo(S.i1); });
+  over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) { drawStage(S.i1); showInfo(S.i1); } });
   $('go').addEventListener('click', load);
   ['sid', 'maN', 'maS'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); report(); }, 120); });
