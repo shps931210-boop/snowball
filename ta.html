@@ -58,7 +58,7 @@
   <div><b>強弱燈</b>（KD，節奏中等）：K &gt; D 且（K ≥ 50 或收盤站上 5 日線）→ 紅；K &lt; D 且（K &lt; 50 或收盤跌破 5 日線）→ 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（漲跌＋成交量，節奏最快）：收漲 → 紅；收跌 → 綠；量縮到 5 日均量七成以下或平盤 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，每根 K 棒在 15 日均線的位置點一個點。顏色看動能燈＋強弱燈：兩個合起來偏多（紅燈多於綠燈）→ 紅點；偏空 → 黑點；打平再看 K 是否大於 D。所以下跌中出現反彈、動能轉強時會變紅點，轉弱再變回黑點。</div>
-  <div><b>趨勢三階段</b>：先依 5 日均線的轉折把走勢切成上漲段、下跌段（比 15 日線反應快），再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖的藍圈＝游標指到那根 K 棒所在的階段。</div>
+  <div><b>趨勢三階段</b>：完全由上方 K 線的多空線（15 日均線上的紅黑點）判斷，左邊的階段圖是固定的基準圖，藍圈標出游標那根 K 棒的位置。先用多空線的高低轉折切出上漲段和下跌段，最高的點＝③多方退場期、最低的點＝③空方回補期；段內照順序走：上漲段 0 階段 → 0.5 → ①連續紅點上揚 → ②出現黑點、紅黑反覆 → 2.5 上揚變緩 → ③；下跌段 下跌 0.5 → ①連續黑點下滑 → ②出現紅點、紅黑反覆 → 下跌 2.5 → ③。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div></div>
 
@@ -217,59 +217,60 @@ if (parent !== window) document.documentElement.classList.add('embed');
     { t: '下跌 2.5 階段（趨緩）', d: '行為改變中，黑點走緩', a: '空手觀望', up: false },
     { t: '③ 空方回補期', d: '空頭衰竭，紅點走平', a: '空手等待，留意轉多', up: true }
   ];
-  // 依多空線（15 日均線）的整體波段判斷階段：先用轉折把均線切成上漲段／下跌段，
-  // 再看這根 K 棒在波段中的位置、均線斜率有沒有變緩、紅黑點有沒有反覆
-  function calcStages(b, dots, line) {
-    const n = b.length, m = line, out = Array(n).fill(0);
-    let rng = 0, cnt = 0;
-    for (const x of b) { rng += (x.h - x.l) / x.c; cnt++; }
-    const thr = Math.max(0.015, 0.3 * rng / Math.max(1, cnt));
-    let dir = null, ext = null, extI = -1, legStart = -1, prev = -1, confI = -1, maxRank = 0, run = 0;
+  // 趨勢三階段：完全由 K 線上的多空線（15 日均線上的紅黑點）判斷，下方階段圖只是固定的基準圖
+  // 1. 用多空線的高低轉折切出上漲段、下跌段（最高的點＝③多方退場期，最低的點＝③空方回補期）
+  // 2. 段內依點的顏色和走法依序前進：
+  //    上漲段：0 階段 → 0.5（開始上揚）→ ①連續紅點上揚 → ②出現黑點、紅黑反覆 → 2.5 上揚變緩 → ③最高點
+  //    下跌段：下跌 0.5 → ①連續黑點下滑 → ②出現紅點、紅黑反覆 → 下跌 2.5 下跌變緩 → ③最低點
+  function calcStages(b, dots) {
+    const n = b.length, m = dots.val, out = Array(n).fill(0);
+    let rng = 0;
+    for (const x of b) rng += (x.h - x.l) / x.c;
+    const thr = Math.max(0.05, 1.2 * rng / Math.max(1, n));
+    let dir = null, ext = null, extI = -1, legStart = -1, prev = -1;
     const legs = [];
     for (let i = 0; i < n; i++) {
       const v = m[i]; if (v === null) continue;
-      if (dir === null) {
-        if (prev >= 0) { dir = v >= m[prev] ? 1 : -1; legStart = prev; confI = i; ext = v; extI = i; }
-        prev = i; continue;
-      }
+      if (dir === null) { if (prev >= 0) { dir = v >= m[prev] ? 1 : -1; legStart = prev; ext = v; extI = i; } prev = i; continue; }
       if (dir === 1) {
         if (v >= ext) { ext = v; extI = i; }
-        else if (v <= ext * (1 - thr)) { legs.push({ dir: 1, start: legStart, end: extI }); legStart = extI; dir = -1; ext = v; extI = i; confI = i; maxRank = 0; }
+        else if (v <= ext * (1 - thr)) { legs.push({ dir: 1, start: legStart, end: extI }); legStart = extI; dir = -1; ext = v; extI = i; }
       } else {
         if (v <= ext) { ext = v; extI = i; }
-        else if (v >= ext * (1 + thr)) { legs.push({ dir: -1, start: legStart, end: extI }); legStart = extI; dir = 1; ext = v; extI = i; confI = i; maxRank = 0; }
+        else if (v >= ext * (1 + thr)) { legs.push({ dir: -1, start: legStart, end: extI }); legStart = extI; dir = 1; ext = v; extI = i; }
       }
-      // 這根 K 棒當下的判斷（只用到當時為止的資料）。同一個波段裡階段只會往前走，不會跳過或倒退
-      const base = m[legStart];
-      const legMove = Math.abs(ext - base) / base, avgSlope = legMove / Math.max(1, extI - legStart);
-      const cur = (v - m[prev]) / m[prev] * dir;
-      let flips = 0;
-      for (let j = Math.max(1, i - 5); j <= i; j++) if (dots.bull[j] !== dots.bull[j - 1]) flips++;
-      run = (dots.bull[i] === (dir === 1)) ? run + 1 : 0;
-      const atExt = extI === i, sinceConf = i - confI;
-      let st;
-      if (dir === 1) {
-        // 0：0 階段　1：0.5　2：①佈局　3：②警戒　4：2.5　（從高點回落＝5 退場）
-        let c;
-        if (sinceConf < 2 || run < 3) c = dots.bull[i] ? 1 : 0;
-        else if (maxRank >= 2 && cur < 0.5 * avgSlope) c = 4;
-        else if (maxRank >= 2 && flips >= 2) c = 3;
-        else c = 2;
-        maxRank = Math.max(maxRank, c);
-        st = atExt ? maxRank : 5;
-      } else {
-        // 0：下跌0.5　1：①空方佈局　2：②空方警戒　3：下跌2.5　（從低點反彈＝10 回補）
-        let c;
-        if (sinceConf < 2 || run < 3) c = 0;
-        else if (maxRank >= 1 && cur < 0.5 * avgSlope) c = 3;
-        else if (maxRank >= 1 && flips >= 2) c = 2;
-        else c = 1;
-        maxRank = Math.max(maxRank, c);
-        st = atExt ? 6 + maxRank : 10;
-      }
-      out[i] = st; prev = i;
+      prev = i;
     }
-    if (dir !== null) legs.push({ dir, start: legStart, end: n - 1 });
+    if (dir !== null) legs.push({ dir, start: legStart, end: n - 1, open: true });
+
+    for (const L2 of legs) {
+      const { dir: d, start: a, end: z, open } = L2;
+      let rank = 0, run = 0;
+      for (let i = a; i <= z; i++) {
+        if (i === a) { out[i] = d === 1 ? 0 : 5; continue; }
+        if (i === z && !open) { out[i] = d === 1 ? 5 : 10; continue; }
+        const withTrend = dots.bull[i] === (d === 1);
+        run = withTrend ? run + 1 : 0;
+        let c;
+        if (!open) {
+          // 已走完的波段：看多空線在這一段走了幾成（整體線型），再用紅黑點微調
+          const f = (m[i] - m[a]) / (m[z] - m[a]);
+          c = f < 0.15 ? 0 : f < 0.5 ? 1 : f < 0.75 ? 2 : f < 0.95 ? 3 : 4;
+          if (c === 1 && !withTrend && f >= 0.35) c = 2;
+        } else {
+          // 還在走的最新波段：只能看到目前為止，用連續點數、紅黑反覆、3 根平均斜率判斷
+          const k0 = Math.max(a, i - 3), sl = (m[i] - m[k0]) / m[k0] / Math.max(1, i - k0) * d;
+          const avg = (m[i] - m[a]) / m[a] / Math.max(1, i - a) * d;
+          c = run >= 3 ? 1 : 0;
+          if (rank >= 1 && !withTrend) c = 2;
+          if (rank >= 1 && i - a >= 4 && sl < 0.4 * avg) c = 3;
+          if (rank >= 2 && sl <= 0) c = 4;
+        }
+        rank = Math.max(rank, c);
+        if (d === 1) out[i] = rank === 0 ? (withTrend ? 1 : 0) : [1, 2, 3, 4, 5][rank];
+        else out[i] = [6, 7, 8, 9, 10][rank];
+      }
+    }
     return { st: out, legs };
   }
 
@@ -358,7 +359,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5, maLine);
       const sar = calcDots(all, lt, ma, K, D);
-      const stg = calcStages(all, sar, maLine), stage = stg.st, legs = stg.legs;
+      const stg = calcStages(all, sar), stage = stg.st, legs = stg.legs;
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
       S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
@@ -554,21 +555,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   }
 
   // ---------- 趨勢三階段圖（燈號規則左邊，跟游標聯動）----------
-  const SNODE = [[.03, .88], [.13, .76], [.24, .52], [.33, .3], [.41, .14], [.5, .05], [.59, .14], [.67, .34], [.76, .56], [.86, .76], [.97, .88]];
   const stageCv = $('stage');
-  function catmull(p, steps) {
-    const out = [];
-    for (let k = 0; k < p.length - 1; k++) {
-      const p0 = p[Math.max(0, k - 1)], p1 = p[k], p2 = p[k + 1], p3 = p[Math.min(p.length - 1, k + 2)];
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps, t2 = t * t, t3 = t2 * t;
-        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-        out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1]), k + t]);
-      }
-    }
-    out.push([...p[p.length - 1], p.length - 1]);
-    return out;
-  }
   function wrapText(g, text, x, y, maxW, lh) {
     let line = '';
     for (const ch of text) {
@@ -577,44 +564,52 @@ if (parent !== window) document.documentElement.classList.add('embed');
     if (line) { g.fillText(line, x, y); y += lh; }
     return y;
   }
+  // 一休「趨勢三階段」原圖的點：位置與紅黑完全照原圖（r＝紅點、b＝黑點），不可更改
+  const IKKYU = [
+    [75,643,'b'],[102,662,'r'],[129,687,'b'],[157,706,'r'],[180,725,'b'],[205,742,'r'],[240,750,'r'],[272,757,'r'],
+    [302,765,'r'],[333,765,'r'],[368,767,'r'],[406,755,'r'],[440,742,'r'],[468,720,'r'],[499,698,'r'],[532,675,'r'],
+    [568,620,'r'],[582,592,'r'],[601,562,'r'],[622,528,'b'],[643,494,'b'],[652,463,'r'],[663,437,'r'],[670,409,'b'],
+    [678,382,'b'],[687,355,'r'],[695,326,'r'],[712,292,'b'],[727,270,'r'],[746,242,'b'],[771,212,'b'],[796,201,'b'],
+    [827,193,'b'],[857,188,'b'],[888,188,'b'],[920,192,'b'],[951,202,'b'],[977,214,'b'],[999,237,'b'],[1020,270,'b'],
+    [1040,298,'b'],[1048,326,'r'],[1058,356,'b'],[1068,390,'b'],[1077,420,'r'],[1087,446,'b'],[1098,472,'r'],[1107,502,'b'],
+    [1118,530,'b'],[1128,556,'r'],[1138,581,'r'],[1148,605,'r'],[1160,636,'b'],[1173,662,'r'],[1184,691,'b'],[1207,716,'r'],
+    [1231,736,'b'],[1259,750,'r'],[1290,768,'r'],[1320,780,'r'],[1352,780,'r'],[1386,783,'r'],[1416,776,'r'],[1450,771,'r'],
+    [1487,765,'r'],[1518,746,'r'],[1547,723,'r']
+  ];
+  // 各階段在原圖上的位置（藍圈）與文字位置
+  const STAGE_AT = { 0: [[333, 765], [1416, 776]], 1: [[440, 742]], 2: [[582, 592]], 3: [[663, 437]], 4: [[727, 270]], 5: [[857, 188]],
+    6: [[1020, 270]], 7: [[1068, 390]], 8: [[1118, 530]], 9: [[1207, 716]], 10: [[1320, 780]] };
+  const STAGE_LBL = [
+    ['下跌2.5', 200, 790, 'center', 0], ['0 階段', 335, 810, 'center', 1], ['0.5 階段', 455, 790, 'center', 1],
+    ['① 多方佈局期', 430, 610, 'center', 1], ['② 多方警戒期', 560, 410, 'center', 1], ['2.5 階段', 705, 250, 'right', 1],
+    ['③ 多方退場期', 870, 150, 'center', 1], ['下跌 0.5', 1040, 250, 'left', 0], ['① 空方佈局期', 1110, 380, 'left', 0],
+    ['② 空方警戒期', 1160, 520, 'left', 0], ['下跌 2.5', 1225, 700, 'left', 0], ['③ 空方回補期', 1340, 830, 'center', 1],
+    ['0 階段', 1505, 712, 'center', 1]
+  ];
   function drawStage(i) {
     if (!S) return;
     const W = stageCv.parentElement.clientWidth; if (W < 200) return;
-    const H = 250, g = sizeCanvas(stageCv, W, H);
+    const H = 285, g = sizeCanvas(stageCv, W, H);
     g.clearRect(0, 0, W, H);
     g.fillStyle = COL.axis; g.font = 'bold 12.5px system-ui,sans-serif';
     g.fillText('趨勢三階段（多空線）', 12, 20);
-    // 圖：上方 70%，說明在下方
-    const x0 = 22, w = W - 44, y0 = 40, h = 120;
-    const P = SNODE.map(([x, y]) => [x0 + x * w, y0 + y * h]), pts = catmull(P, 30);
-    let acc = 10, cnt = 0;
-    for (let k = 1; k < pts.length; k++) {
-      acc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-      if (acc < 10) continue; acc = 0; cnt++;
-      const node = Math.round(pts[k][2]), alt = [3, 4, 8, 9].includes(node);
-      const red = alt ? cnt % 2 === 0 : [0, 1, 2, 10].includes(node);
-      g.fillStyle = red ? COL.sarUp : COL.sarDn;
-      g.beginPath(); g.arc(pts[k][0], pts[k][1], 2.4, 0, Math.PI * 2); g.fill();
+    const X = x => 14 + (x - 60) / (1560 - 60) * (W - 28), Y = y => 30 + (y - 140) / (840 - 140) * 170;
+    const r = Math.max(2.2, Math.min(3.4, W / 220));
+    for (const [x, y, c] of IKKYU) {
+      g.fillStyle = c === 'r' ? '#c62828' : '#111827';
+      g.beginPath(); g.arc(X(x), Y(y), r, 0, Math.PI * 2); g.fill();
     }
     g.font = '10.5px system-ui,sans-serif';
-    P.forEach(([x, y], k) => {
-      const t = STAGES[k].t.replace(/（.*）/, ''); g.fillStyle = STAGES[k].up ? '#b91c1c' : '#111827';
-      if (k === 5) { g.textAlign = 'center'; g.fillText(t, x, y - 8); }
-      else if (k === 0 || k === 10) { g.textAlign = k === 0 ? 'left' : 'right'; g.fillText(t, x, y + 17); }
-      else if (k < 5) { g.textAlign = 'right'; g.fillText(t, x - 8, y + 4); }
-      else { g.textAlign = 'left'; g.fillText(t, x + 8, y + 4); }
-      g.textAlign = 'left';
-    });
-    // 標出目前階段
-    const k = S.stage[i], st = STAGES[k];
-    for (const m of (k === 0 || k === 10 ? [0, 10] : [k])) {
-      const [x, y] = P[m];
-      g.fillStyle = 'rgba(37,99,235,.18)'; g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#2563eb'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 8.5, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
+    for (const [t, x, y, al, up] of STAGE_LBL) {
+      g.fillStyle = up ? '#b91c1c' : '#111827'; g.textAlign = al; g.fillText(t, X(x), Y(y)); g.textAlign = 'left';
     }
-    // 下方說明
-    let y = 196;
-    g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(12, 178.5); g.lineTo(W - 12, 178.5); g.stroke();
+    const k = S.stage[i], st = STAGES[k];
+    for (const [x, y] of STAGE_AT[k]) {
+      g.fillStyle = 'rgba(37,99,235,.18)'; g.beginPath(); g.arc(X(x), Y(y), 12, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#2563eb'; g.lineWidth = 2.5; g.beginPath(); g.arc(X(x), Y(y), 8.5, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
+    }
+    let y = 228;
+    g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(12, 210.5); g.lineTo(W - 12, 210.5); g.stroke();
     g.fillStyle = '#6b7280'; g.font = '12px system-ui,sans-serif';
     g.fillText(S.all[i].date.replace(/-/g, '/'), 12, y);
     const dw = g.measureText(S.all[i].date).width + 14;
