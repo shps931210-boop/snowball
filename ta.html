@@ -51,8 +51,8 @@
   <div><b>趨勢燈</b>（15 日均線＋KD）：收盤在均線之上且 K &gt; D → 紅；收盤在均線之下且 K &lt; D → 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
-  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，點畫在 15 日均線的位置上。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
-  <div class="mu">分價量為畫面區間內的成交量依價格分布，紅線為量最大的價位。價格為未還原權息的原始股價。</div>
+  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
+  <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div>
 
 <script>
@@ -272,7 +272,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const sar = calcDots(all, lt, ma);
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
-      S = { id, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
       setStatus(null);
       draw();
       showInfo(S.i1);
@@ -354,6 +354,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       if (bwid > 3) g.strokeRect(Math.round(x - bwid / 2) + .5, Math.round(top) + .5, Math.round(bwid) - 1, Math.max(0, Math.round(h) - 1));
     }
     // 多空線：細的均線＋紅黑點
+    line(g, i => S.ma[i], yP, 'rgba(107,114,128,.55)', 1);
     line(g, i => S.maLine[i], yP, COL.ma, 1.6);
     for (let i = i0; i <= i1; i++) {
       const s = S.sar.val[i]; if (s === null) continue;
@@ -486,30 +487,44 @@ if (parent !== window) document.documentElement.classList.add('embed');
     }
   }
 
+  // 分價量：用畫面區間內每一天的成交量，依當天高低價分到細的價格格子，畫成黑色橫條
   function drawProfile(g, lo, hi, yP) {
-    const { all, i0, i1 } = S, bins = 70, step = (hi - lo) / bins, vol = Array(bins).fill(0);
-    for (let i = i0; i <= i1; i++) {
-      const b = all[i];
-      const a = Math.max(0, Math.floor((b.l - lo) / step)), z = Math.min(bins - 1, Math.floor((b.h - lo) / step));
-      const share = b.v / (z - a + 1);
+    const { all, i0, i1, daily } = S;
+    const d0 = i0 > 0 ? all[i0 - 1].date : '', d1 = all[i1].date;
+    const bins = Math.max(60, Math.round(L.H1 / 2.5)), step = (hi - lo) / bins, vol = Array(bins).fill(0);
+    for (const d of daily) {
+      if (d.date <= d0 || d.date > d1 || !(d.c > 0)) continue;
+      const a = Math.max(0, Math.floor((d.l - lo) / step)), z = Math.min(bins - 1, Math.floor((d.h - lo) / step));
+      const share = (d.v || 0) / (z - a + 1);
       for (let k = a; k <= z; k++) vol[k] += share;
     }
-    const vmax = Math.max(...vol), x0 = L.left + L.barArea, wMax = L.plotW - L.barArea - 4;
+    const vmax = Math.max(...vol); if (!(vmax > 0)) return;
+    const x0 = L.left + L.barArea, right = L.left + L.plotW, wMax = right - x0 - 6;
+    // 上方刻度與虛線（單位：張）
+    const ticks = niceTicks(0, vmax, 4).filter(t => t > 0);
+    g.font = '10px system-ui,sans-serif'; g.textAlign = 'center';
+    for (const t of ticks) {
+      const x = Math.round(right - t / vmax * wMax) + .5;
+      g.strokeStyle = '#9ca3af'; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(x, L.y1 + 22); g.lineTo(x, L.y1 + L.H1); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#6b7280'; g.fillText(t >= 1000 ? (t / 1000) + 'K' : String(t), x, L.y1 + 18);
+    }
+    g.textAlign = 'left';
     let poc = 0;
     vol.forEach((v, k) => { if (v > vol[poc]) poc = k; });
+    g.fillStyle = '#111827';
     for (let k = 0; k < bins; k++) {
-      const w = vol[k] / vmax * wMax;
-      const yb = yP(lo + k * step), yt = yP(lo + (k + 1) * step);
-      g.fillStyle = k === poc ? 'rgba(229,57,53,.85)' : 'rgba(55,65,81,.55)';
-      g.fillRect(L.left + L.plotW - w, yt + 0.5, w, Math.max(1, yb - yt - 1));
+      if (!vol[k]) continue;
+      const w = vol[k] / vmax * wMax, yb = yP(lo + k * step), yt = yP(lo + (k + 1) * step);
+      g.fillRect(right - w, yt, w, Math.max(1, yb - yt - 0.4));
     }
-    const pp = lo + (poc + 0.5) * step, y = yP(pp);
-    g.strokeStyle = '#e53935'; g.setLineDash([5, 3]);
-    g.beginPath(); g.moveTo(x0 - L.barArea * 0.15, y); g.lineTo(L.left + L.plotW, y); g.stroke(); g.setLineDash([]);
-    g.fillStyle = '#e53935'; g.fillRect(L.left + L.plotW + 2, y - 9, L.right - 6, 18);
-    g.fillStyle = '#fff'; g.font = 'bold 11px system-ui,sans-serif'; g.fillText(fmt(pp), L.left + L.plotW + 6, y + 4);
+    const pp = lo + (poc + 0.5) * step, y = Math.round(yP(pp)) + .5;
+    g.strokeStyle = '#e53935'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(x0 - 4, y); g.lineTo(right, y); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = '#fff'; g.fillRect(right + 2, y - 9, L.right - 6, 18);
+    g.strokeStyle = '#e53935'; g.strokeRect(right + 2.5, y - 8.5, L.right - 7, 17);
+    g.fillStyle = '#e53935'; g.font = 'bold 11px system-ui,sans-serif'; g.fillText(fmt(pp), right + 6, y + 4);
     g.font = '11px system-ui,sans-serif';
-    g.fillStyle = COL.axis; g.fillText('分價量', x0 + 6, L.y1 + 14);
   }
 
   // ---------- 十字線 / 資訊列 ----------
