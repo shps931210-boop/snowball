@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-21 15:15",
+ "updated": "2026-12-22 00:27",
  "source": "FinMind",
  "stocks": [
   {
@@ -323,9 +323,9 @@
    "ind": "電子工業"
   }
  ],
- "calls": 301,
+ "calls": 303,
  "problems": [
-  "2615 本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
+  "2615 股利: FinMind 額度已用完",
   "1301 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "1303 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "2002 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
@@ -354,7 +354,7 @@
   "3533 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "2324 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "5289 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完；集保: IncompleteRead(65536 bytes read)",
+  "2408 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "7822 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資產負債表: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完"
  ]
 }
