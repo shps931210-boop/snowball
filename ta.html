@@ -34,7 +34,8 @@
   <label>週期 <select id="period"><option value="M">月K</option><option value="W">週K</option><option value="D">日K</option></select></label>
   <label>起 <input type="month" id="from" value="2009-03"></label>
   <label>迄 <input type="month" id="to" value="2017-04"></label>
-  <label>均線 <input type="number" id="maN" value="15" min="2" max="120"></label>
+  <label>均線 <input type="number" id="maS" value="5" min="2" max="120"></label>
+  <label>多空線 <input type="number" id="maN" value="15" min="2" max="120"></label>
   <label>FinMind Token <input type="password" class="tok" id="token" placeholder="可留空"></label>
   <button id="go">載入</button>
 </header>
@@ -47,10 +48,10 @@
 <div class="rules">
   <h2>燈號規則（自訂版本）</h2>
   <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
-  <div><b>趨勢燈</b>（均線＋KD）：收盤在均線之上且 K &gt; D → 紅；收盤在均線之下且 K &lt; D → 綠；其他 → 黃。</div>
+  <div><b>趨勢燈</b>（15 日均線＋KD）：收盤在均線之上且 K &gt; D → 紅；收盤在均線之下且 K &lt; D → 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
-  <div><b>多空線（K 線上的紅黑點）</b>：綜合三個燈號，兩個以上紅燈 → 紅點（放在 K 棒下方）；兩個以上綠燈 → 黑點（放在上方）；都不是就延續前一根。點的位置用 SAR 方式追蹤（0.02／0.02／0.2）。</div>
+  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，點畫在 15 日均線的位置上。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
   <div class="mu">分價量為畫面區間內的成交量依價格分布，紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div>
 
@@ -177,26 +178,16 @@ if (parent !== window) document.documentElement.classList.add('embed');
     return { val, bull: bullArr };
   }
 
-  // 多空點：顏色由三個燈號綜合決定，位置用 SAR 方式追蹤
-  function calcDots(b, lt, af0 = 0.02, step = 0.02, max = 0.2) {
+  // 多空線：點畫在均線（預設 15 日）上，顏色看強弱燈（紅→紅點、綠→黑點、黃→延續前一根）
+  function calcDots(b, lt, ma) {
     const n = b.length, val = Array(n).fill(null), bull = Array(n).fill(null), why = Array(n).fill('');
-    let st = null, s = 0, ep = 0, af = af0;
+    let st = null;
     for (let i = 0; i < n; i++) {
-      const arr = [lt.tr[i], lt.mo[i], lt.st[i]];
-      const reds = arr.filter(v => v === 1).length, greens = arr.filter(v => v === -1).length;
-      let want = reds >= 2 ? true : greens >= 2 ? false : st;
-      why[i] = reds >= 2 ? `${reds} 紅燈` : greens >= 2 ? `${greens} 綠燈` : '延續前一根';
+      const v = lt.st[i];
+      let want = v === 1 ? true : v === -1 ? false : st;
+      why[i] = v === 1 ? '強弱紅燈' : v === -1 ? '強弱綠燈' : '強弱黃燈，延續前一根';
       if (want === null) want = b[i].c >= b[i].o;
-      if (st === null) { st = want; s = st ? b[i].l : b[i].h; ep = st ? b[i].h : b[i].l; af = af0; }
-      else if (want !== st) { st = want; s = ep; ep = st ? b[i].h : b[i].l; af = af0; }
-      else {
-        s = s + af * (ep - s);
-        if (st && b[i].h > ep) { ep = b[i].h; af = Math.min(af + step, max); }
-        if (!st && b[i].l < ep) { ep = b[i].l; af = Math.min(af + step, max); }
-      }
-      const pl = i > 0 ? b[i - 1].l : b[i].l, ph = i > 0 ? b[i - 1].h : b[i].h;
-      s = st ? Math.min(s, b[i].l, pl) : Math.max(s, b[i].h, ph);
-      val[i] = s; bull[i] = st;
+      st = want; val[i] = ma[i]; bull[i] = st;
     }
     return { val, bull, why };
   }
@@ -252,6 +243,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const mode = $('period').value;
     const from = $('from').value, to = $('to').value;
     const maN = Math.max(2, parseInt($('maN').value) || 15);
+    const maS = Math.max(2, parseInt($('maS').value) || 5);
     const token = $('token').value.trim();
     try { localStorage.setItem('finmind_token', token); } catch (e) {}
     if (!id || !from || !to || from > to) { setStatus('請確認代號與起迄月份'); return; }
@@ -271,16 +263,16 @@ if (parent !== window) document.documentElement.classList.add('embed');
       if (!daily.length) throw new Error('查無資料');
       const all = aggregate(daily, mode);
       const closes = all.map(x => x.c);
-      const ma = sma(closes, maN);
+      const ma = sma(closes, maN), maLine = sma(closes, maS);
       const { K, D } = calcKD(all);
       const osc = calcMACD(closes);
       const vols = all.map(x => x.v);
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5);
-      const sar = calcDots(all, lt);
+      const sar = calcDots(all, lt, ma);
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
-      S = { id, name: got.name, src: got.src, note: got.note, mode, maN, all, ma, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      S = { id, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
       setStatus(null);
       draw();
       showInfo(S.i1);
@@ -350,12 +342,6 @@ if (parent !== window) document.documentElement.classList.add('embed');
     // 分價量
     drawProfile(g, lo, hi, yP);
 
-    // 多空點
-    for (let i = i0; i <= i1; i++) {
-      const s = S.sar.val[i]; if (s === null) continue;
-      g.fillStyle = S.sar.bull[i] ? COL.sarUp : COL.sarDn;
-      g.beginPath(); g.arc(xOf(i), yP(s), Math.max(1.8, Math.min(3.4, bw * 0.18)), 0, Math.PI * 2); g.fill();
-    }
     // K 棒
     for (let i = i0; i <= i1; i++) {
       const b = all[i], x = xOf(i), up = b.c >= b.o;
@@ -367,8 +353,13 @@ if (parent !== window) document.documentElement.classList.add('embed');
       g.fillRect(x - bwid / 2, top, bwid, h);
       if (bwid > 3) g.strokeRect(Math.round(x - bwid / 2) + .5, Math.round(top) + .5, Math.round(bwid) - 1, Math.max(0, Math.round(h) - 1));
     }
-    // 均線
-    line(g, i => S.ma[i], yP, COL.ma, 1.6);
+    // 多空線：細的均線＋紅黑點
+    line(g, i => S.maLine[i], yP, COL.ma, 1.6);
+    for (let i = i0; i <= i1; i++) {
+      const s = S.sar.val[i]; if (s === null) continue;
+      g.fillStyle = S.sar.bull[i] ? COL.sarUp : COL.sarDn;
+      g.beginPath(); g.arc(xOf(i), yP(s), Math.max(1.8, Math.min(3.4, bw * 0.18)), 0, Math.PI * 2); g.fill();
+    }
     // 高低點標籤
     drawPivots(g, yP);
 
@@ -426,11 +417,11 @@ if (parent !== window) document.documentElement.classList.add('embed');
     g.fillText(ttl, L.left + 4, 15);
     g.fillStyle = COL.ma; g.font = '12px system-ui,sans-serif';
     const mx = L.left + 14 + g.measureText(ttl).width;
-    g.fillText(`— MA${S.maN}`, mx, 15);
-    const dx = mx + g.measureText(`— MA${S.maN}`).width + 14;
+    g.fillText(`— MA${S.maS}`, mx, 15);
+    const dx = mx + g.measureText(`— MA${S.maS}`).width + 14;
     g.fillStyle = COL.sarUp; g.beginPath(); g.arc(dx, 11, 3, 0, Math.PI * 2); g.fill();
     g.fillStyle = COL.sarDn; g.beginPath(); g.arc(dx + 9, 11, 3, 0, Math.PI * 2); g.fill();
-    g.fillStyle = COL.axis; g.fillText('多空線', dx + 17, 15);
+    g.fillStyle = COL.axis; g.fillText(`多空線（MA${S.maN}）`, dx + 17, 15);
     g.fillStyle = '#9ca3af'; g.font = '11px system-ui,sans-serif'; g.textAlign = 'right';
     g.fillText(`資料：${S.src}${S.note ? '｜' + S.note : ''}`, L.left + L.plotW, 15); g.textAlign = 'left';
   }
@@ -534,7 +525,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       `<span>低 <b class="dn">${fmt(b.l)}</b></span><span>收 <b class="${cls}">${fmt(b.c)}</b></span>` +
       `<span>漲跌 <b class="${cls}">${ch >= 0 ? '+' : ''}${fmt(ch)}（${pct >= 0 ? '+' : ''}${fmt(pct)}%）</b></span>` +
       `<span>量 <b>${Math.round(b.v).toLocaleString()}</b> 張</span>` +
-      `<span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>多空點 <b class="${S.sar.bull[i] ? 'up' : ''}">${S.sar.bull[i] ? '紅' : '黑'}</b></span>` +
+      `<span>MA${S.maS} <b>${fmt(S.maLine[i])}</b></span><span>MA${S.maN} <b>${fmt(S.ma[i])}</b></span><span>多空線 <b class="${S.sar.bull[i] ? 'up' : ''}">${S.sar.bull[i] ? '紅' : '黑'}</b></span>` +
       `<span>K <b>${fmt(S.K[i])}</b> D <b>${fmt(S.D[i])}</b></span>` +
       `<span>趨勢${dot(S.lt.tr[i])} 動能${dot(S.lt.mo[i])} 強弱${dot(S.lt.st[i])}</span>`;
   }
@@ -561,7 +552,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   over.addEventListener('mousemove', onMove);
   over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) showInfo(S.i1); });
   $('go').addEventListener('click', load);
-  ['sid', 'maN'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
+  ['sid', 'maN', 'maS'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); report(); }, 120); });
   // 放在 Snowball 分頁裡（iframe）時，把高度回報給外層，讓分頁不會出現內捲軸
   function report() { if (parent !== window) parent.postMessage({ taHeight: document.documentElement.scrollHeight }, '*'); }
