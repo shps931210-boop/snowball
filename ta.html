@@ -58,7 +58,7 @@
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
-  <div><b>趨勢三階段</b>：依多空線的點判斷——連續紅點上揚＝多方佈局、紅黑反覆＝警戒、點位走緩＝2.5 階段、黑點走平＝多方退場；空方反過來。滑鼠指到哪根 K 棒，左邊的階段圖就圈出所在階段。</div>
+  <div><b>趨勢三階段</b>：先依 15 日均線的轉折把走勢切成上漲段、下跌段，再看 K 棒在波段中的位置——剛轉上＝0.5 階段、創新高且上揚有力＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來。左邊階段圖上的點就是這一輪波段每根 K 棒的多空點（顏色同上方），藍圈＝游標指到的那根。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div></div>
 
@@ -214,29 +214,53 @@ if (parent !== window) document.documentElement.classList.add('embed');
     { t: '下跌 2.5 階段（趨緩）', d: '行為改變中，黑點走緩', a: '空手觀望', up: false },
     { t: '③ 空方回補期', d: '空頭衰竭，紅點走平', a: '空手等待，留意轉多', up: true }
   ];
+  // 依多空線（15 日均線）的整體波段判斷階段：先用轉折把均線切成上漲段／下跌段，
+  // 再看這根 K 棒在波段中的位置、均線斜率有沒有變緩、紅黑點有沒有反覆
   function calcStages(b, dots) {
-    const n = b.length, out = Array(n).fill(0);
-    let run = 0, ctx = null;
+    const n = b.length, m = dots.val, out = Array(n).fill(0);
+    let rng = 0, cnt = 0;
+    for (const x of b) { rng += (x.h - x.l) / x.c; cnt++; }
+    const thr = Math.max(0.02, 0.5 * rng / Math.max(1, cnt));
+    let dir = null, ext = null, extI = -1, legStart = -1, prev = -1;
+    const legs = [];
     for (let i = 0; i < n; i++) {
-      const c = dots.bull[i] ? 1 : -1;
-      run = i > 0 && dots.bull[i] === dots.bull[i - 1] ? run + 1 : 1;
-      if (run >= 3) ctx = c;
-      const side = ctx === null ? c : ctx;
+      const v = m[i]; if (v === null) continue;
+      if (dir === null) {
+        if (prev >= 0) { dir = v >= m[prev] ? 1 : -1; legStart = prev; ext = v; extI = i; }
+        prev = i; continue;
+      }
+      if (dir === 1) {
+        if (v >= ext) { ext = v; extI = i; }
+        else if (v <= ext * (1 - thr)) { legs.push({ dir: 1, start: legStart, end: extI }); legStart = extI; dir = -1; ext = v; extI = i; }
+      } else {
+        if (v <= ext) { ext = v; extI = i; }
+        else if (v >= ext * (1 + thr)) { legs.push({ dir: -1, start: legStart, end: extI }); legStart = extI; dir = 1; ext = v; extI = i; }
+      }
+      // 這根 K 棒當下的判斷（只用到當時為止的資料）
+      const barsIn = i - legStart, base = m[legStart];
+      const legMove = Math.abs(ext - base) / base, avgSlope = legMove / Math.max(1, extI - legStart);
+      const cur = (v - m[prev]) / m[prev] * dir;
       let flips = 0;
       for (let j = Math.max(1, i - 5); j <= i; j++) if (dots.bull[j] !== dots.bull[j - 1]) flips++;
-      let rng = 0, m = 0;
-      for (let j = Math.max(0, i - 11); j <= i; j++) { rng += (b[j].h - b[j].l) / b[j].c; m++; }
-      const thr = 0.25 * rng / m;
-      let slope;
-      if (run >= 2) { const k = Math.min(2, run - 1); slope = (dots.val[i] - dots.val[i - k]) / dots.val[i - k] / k; }
-      else slope = i > 0 ? (b[i].c - b[i - 1].c) / b[i - 1].c : 0;
+      const atExt = extI === i, red = dots.bull[i];
       let st;
-      if (flips >= 2 && run < 3) st = side === 1 ? 3 : 8;
-      else if (c === 1) st = side === 1 ? (slope > thr ? 2 : 4) : (slope > thr ? 1 : 10);
-      else st = side === -1 ? (slope < -thr ? 7 : 9) : (slope < -thr ? 6 : 5);
-      out[i] = st;
+      if (dir === 1) {
+        if (!atExt) st = 5;
+        else if (barsIn <= 2) st = red ? 1 : 0;
+        else if (cur < 0.5 * avgSlope) st = 4;
+        else if (flips >= 2) st = 3;
+        else st = 2;
+      } else {
+        if (!atExt) st = 10;
+        else if (barsIn <= 2) st = 6;
+        else if (cur < 0.5 * avgSlope) st = 9;
+        else if (flips >= 2) st = 8;
+        else st = 7;
+      }
+      out[i] = st; prev = i;
     }
-    return out;
+    if (dir !== null) legs.push({ dir, start: legStart, end: n - 1 });
+    return { st: out, legs };
   }
 
   function calcKD(b, n = 9) {
@@ -317,10 +341,10 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5);
       const sar = calcDots(all, lt, ma);
-      const stage = calcStages(all, sar);
+      const stg = calcStages(all, sar), stage = stg.st, legs = stg.legs;
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
-      S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, stage, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
       setStatus(null);
       draw();
       showInfo(S.i1);
@@ -547,14 +571,27 @@ if (parent !== window) document.documentElement.classList.add('embed');
     // 圖：上方 70%，說明在下方
     const x0 = 22, w = W - 44, y0 = 40, h = 120;
     const P = SNODE.map(([x, y]) => [x0 + x * w, y0 + y * h]), pts = catmull(P, 30);
-    let acc = 10, cnt = 0;
-    for (let k = 1; k < pts.length; k++) {
-      acc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-      if (acc < 10) continue; acc = 0; cnt++;
-      const node = Math.round(pts[k][2]), alt = [3, 4, 8, 9].includes(node);
-      const red = alt ? cnt % 2 === 0 : [0, 1, 2, 10].includes(node);
-      g.fillStyle = red ? COL.sarUp : COL.sarDn;
-      g.beginPath(); g.arc(pts[k][0], pts[k][1], 2.4, 0, Math.PI * 2); g.fill();
+    // 底圖：淡灰色的路徑
+    g.strokeStyle = '#e5e7eb'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath();
+    pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.lineWidth = 1;
+    // 這一輪波段（上漲段＋下跌段）裡每根 K 棒的多空點，依它的階段放到路徑上，顏色跟上面 K 線圖一樣
+    const posAt = t => { const q = Math.round(t * 30); return pts[Math.max(0, Math.min(pts.length - 1, q))]; };
+    let li = S.legs.findIndex(L2 => i >= L2.start && i <= L2.end && !(i === L2.end && S.legs.indexOf(L2) < S.legs.length - 1));
+    if (li < 0) li = S.legs.length - 1;
+    const lg = S.legs[li], up = lg && lg.dir === 1 ? lg : S.legs[li - 1], dn = lg && lg.dir === 1 ? S.legs[li + 1] : lg;
+    const c0 = up ? up.start : (dn ? dn.start : i), c1 = dn ? dn.end : (up ? up.end : i);
+    const groups = {};
+    for (let j = Math.max(c0, S.i0 - 400); j <= c1; j++) { if (S.sar.val[j] === null) continue; (groups[S.stage[j]] = groups[S.stage[j]] || []).push(j); }
+    let hp = null;
+    for (const k in groups) {
+      const arr = groups[k], kk = +k, a = Math.max(0, kk - 0.45), z = Math.min(10, kk + 0.45);
+      arr.forEach((j, q) => {
+        const t = arr.length === 1 ? kk : a + (z - a) * q / (arr.length - 1);
+        const [x, y] = posAt(t);
+        g.fillStyle = S.sar.bull[j] ? COL.sarUp : COL.sarDn;
+        g.beginPath(); g.arc(x, y, arr.length > 25 ? 1.8 : 2.8, 0, Math.PI * 2); g.fill();
+        if (j === i) hp = [x, y];
+      });
     }
     g.font = '10.5px system-ui,sans-serif';
     P.forEach(([x, y], k) => {
@@ -567,8 +604,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     });
     // 標出目前階段
     const k = S.stage[i], st = STAGES[k];
-    for (const m of (k === 0 || k === 10 ? [0, 10] : [k])) {
-      const [x, y] = P[m];
+    for (const [x, y] of [hp || P[k]]) {
       g.fillStyle = 'rgba(37,99,235,.18)'; g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#2563eb'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 8.5, 0, Math.PI * 2); g.stroke(); g.lineWidth = 1;
     }
@@ -583,7 +619,8 @@ if (parent !== window) document.documentElement.classList.add('embed');
     g.fillStyle = '#374151'; g.font = '12px system-ui,sans-serif';
     y = wrapText(g, st.d, 12, y + 20, W - 24, 16);
     g.fillStyle = '#6b7280';
-    wrapText(g, `多空線：${S.sar.bull[i] ? '紅點' : '黑點'}（${S.sar.why[i]}）`, 12, y + 2, W - 24, 16);
+    const legTxt = lg ? `${lg.dir === 1 ? '上漲段' : '下跌段'}第 ${i - lg.start + 1} 根` : '';
+    wrapText(g, `多空線：${S.sar.bull[i] ? '紅點' : '黑點'}（${S.sar.why[i]}）　${legTxt}`, 12, y + 2, W - 24, 16);
   }
 
   function drawPivots(g, yP) {
