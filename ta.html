@@ -54,11 +54,11 @@
 <div class="rules">
   <h2>燈號規則（自訂版本）</h2>
   <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
-  <div><b>趨勢燈</b>（15 日均線＋KD）：收盤在均線之上且 K &gt; D → 紅；收盤在均線之下且 K &lt; D → 綠；其他 → 黃。</div>
+  <div><b>趨勢燈</b>（15 日均線＋KD）：均線向下 → 綠（只有收盤站上均線且 K &gt; D 才黃）；均線向上 → 紅（只有收盤跌破均線且 K &lt; D 才黃）；均線走平 → 看收盤位置和 KD 是否同向。</div>
   <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
   <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
-  <div><b>趨勢三階段</b>：先依 15 日均線的轉折把走勢切成上漲段、下跌段，再看 K 棒在波段中的位置——剛轉上＝0.5 階段、創新高且上揚有力＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來。左邊階段圖上的點就是這一輪波段每根 K 棒的多空點（顏色同上方），藍圈＝游標指到的那根。</div>
+  <div><b>趨勢三階段</b>：先依 15 日均線的轉折把走勢切成上漲段、下跌段，再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖上的點就是這一輪波段每根 K 棒的多空點（顏色同上方），藍圈＝游標指到的那根。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div></div>
 
@@ -221,41 +221,48 @@ if (parent !== window) document.documentElement.classList.add('embed');
     let rng = 0, cnt = 0;
     for (const x of b) { rng += (x.h - x.l) / x.c; cnt++; }
     const thr = Math.max(0.02, 0.5 * rng / Math.max(1, cnt));
-    let dir = null, ext = null, extI = -1, legStart = -1, prev = -1;
+    let dir = null, ext = null, extI = -1, legStart = -1, prev = -1, confI = -1, maxRank = 0, run = 0;
     const legs = [];
     for (let i = 0; i < n; i++) {
       const v = m[i]; if (v === null) continue;
       if (dir === null) {
-        if (prev >= 0) { dir = v >= m[prev] ? 1 : -1; legStart = prev; ext = v; extI = i; }
+        if (prev >= 0) { dir = v >= m[prev] ? 1 : -1; legStart = prev; confI = i; ext = v; extI = i; }
         prev = i; continue;
       }
       if (dir === 1) {
         if (v >= ext) { ext = v; extI = i; }
-        else if (v <= ext * (1 - thr)) { legs.push({ dir: 1, start: legStart, end: extI }); legStart = extI; dir = -1; ext = v; extI = i; }
+        else if (v <= ext * (1 - thr)) { legs.push({ dir: 1, start: legStart, end: extI }); legStart = extI; dir = -1; ext = v; extI = i; confI = i; maxRank = 0; }
       } else {
         if (v <= ext) { ext = v; extI = i; }
-        else if (v >= ext * (1 + thr)) { legs.push({ dir: -1, start: legStart, end: extI }); legStart = extI; dir = 1; ext = v; extI = i; }
+        else if (v >= ext * (1 + thr)) { legs.push({ dir: -1, start: legStart, end: extI }); legStart = extI; dir = 1; ext = v; extI = i; confI = i; maxRank = 0; }
       }
-      // 這根 K 棒當下的判斷（只用到當時為止的資料）
-      const barsIn = i - legStart, base = m[legStart];
+      // 這根 K 棒當下的判斷（只用到當時為止的資料）。同一個波段裡階段只會往前走，不會跳過或倒退
+      const base = m[legStart];
       const legMove = Math.abs(ext - base) / base, avgSlope = legMove / Math.max(1, extI - legStart);
       const cur = (v - m[prev]) / m[prev] * dir;
       let flips = 0;
       for (let j = Math.max(1, i - 5); j <= i; j++) if (dots.bull[j] !== dots.bull[j - 1]) flips++;
-      const atExt = extI === i, red = dots.bull[i];
+      run = (dots.bull[i] === (dir === 1)) ? run + 1 : 0;
+      const atExt = extI === i, sinceConf = i - confI;
       let st;
       if (dir === 1) {
-        if (!atExt) st = 5;
-        else if (barsIn <= 2) st = red ? 1 : 0;
-        else if (cur < 0.5 * avgSlope) st = 4;
-        else if (flips >= 2) st = 3;
-        else st = 2;
+        // 0：0 階段　1：0.5　2：①佈局　3：②警戒　4：2.5　（從高點回落＝5 退場）
+        let c;
+        if (sinceConf < 2 || run < 3) c = dots.bull[i] ? 1 : 0;
+        else if (maxRank >= 2 && cur < 0.5 * avgSlope) c = 4;
+        else if (maxRank >= 2 && flips >= 2) c = 3;
+        else c = 2;
+        maxRank = Math.max(maxRank, c);
+        st = atExt ? maxRank : 5;
       } else {
-        if (!atExt) st = 10;
-        else if (barsIn <= 2) st = 6;
-        else if (cur < 0.5 * avgSlope) st = 9;
-        else if (flips >= 2) st = 8;
-        else st = 7;
+        // 0：下跌0.5　1：①空方佈局　2：②空方警戒　3：下跌2.5　（從低點反彈＝10 回補）
+        let c;
+        if (sinceConf < 2 || run < 3) c = 0;
+        else if (maxRank >= 1 && cur < 0.5 * avgSlope) c = 3;
+        else if (maxRank >= 1 && flips >= 2) c = 2;
+        else c = 1;
+        maxRank = Math.max(maxRank, c);
+        st = atExt ? 6 + maxRank : 10;
       }
       out[i] = st; prev = i;
     }
@@ -286,11 +293,13 @@ if (parent !== window) document.documentElement.classList.add('embed');
   function lights(b, ma, osc, K, D, vma5) {
     const tr = [], mo = [], st = [];
     for (let i = 0; i < b.length; i++) {
-      const c = b[i].c, m = ma[i];
-      if (m === null) tr.push(0);
-      else if (c > m && K[i] > D[i]) tr.push(1);
-      else if (c < m && K[i] < D[i]) tr.push(-1);
-      else tr.push(0);
+      // 趨勢燈：以 15 日均線的方向為主，KD 和收盤位置輔助
+      const c = b[i].c, m = ma[i], mp = i > 0 ? ma[i - 1] : null;
+      const kUp = K[i] > D[i], above = c > m;
+      if (m === null || mp === null) tr.push(0);
+      else if (m < mp) tr.push(above && kUp ? 0 : -1);        // 均線向下：大多綠燈，只有站上均線且 K>D 才黃燈
+      else if (m > mp) tr.push(!above && !kUp ? 0 : 1);       // 均線向上：大多紅燈，只有跌破均線且 K<D 才黃燈
+      else tr.push(above && kUp ? 1 : !above && !kUp ? -1 : 0);
       const pc = i > 0 ? b[i - 1].c : b[i].o, vm = vma5[i];
       if (vm === null || b[i].v <= vm) mo.push(0);
       else if (c > pc) mo.push(1);
