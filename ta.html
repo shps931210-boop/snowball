@@ -55,8 +55,8 @@
   <h2>燈號規則（自訂版本）</h2>
   <div><span class="dot" style="background:#e53935"></span>紅＝偏多　<span class="dot" style="background:#facc15"></span>黃＝盤整／轉折　<span class="dot" style="background:#16a34a"></span>綠＝偏空</div>
   <div><b>趨勢燈</b>（15 日均線＋KD）：均線向下 → 綠（只有收盤站上均線且 K &gt; D 才黃）；均線向上 → 紅（只有收盤跌破均線且 K &lt; D 才黃）；均線走平（轉折區）→ 黃。</div>
-  <div><b>動能燈</b>（成交量）：量大於 5 日均量且收漲（量增價漲）→ 紅；量大於 5 日均量且收跌（量增價跌）→ 綠；量縮或平盤 → 黃。</div>
-  <div><b>強弱燈</b>（MACD，暫定）：MACD(12,26,9) 柱狀體 &gt; 0 且放大 → 紅；&lt; 0 且放大 → 綠；其他 → 黃。</div>
+  <div><b>強弱燈</b>（KD，節奏中等）：K ≥ 50 且 K &gt; D → 紅；K &lt; 50 且 K &lt; D → 綠；其他 → 黃。</div>
+  <div><b>動能燈</b>（漲跌＋成交量，節奏最快）：收漲 → 紅；收跌 → 綠；量縮到 5 日均量七成以下或平盤 → 黃。</div>
   <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
   <div><b>趨勢三階段</b>：先依 15 日均線的轉折把走勢切成上漲段、下跌段，再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖上的點就是這一輪波段每根 K 棒的多空點（顏色同上方），藍圈＝游標指到的那根。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
@@ -289,7 +289,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     return dif.map((v, i) => v - sig[i]);
   }
 
-  // 趨勢燈：均線＋KD；動能燈：成交量；強弱燈：MACD 柱狀體
+  // 三個燈一慢一中一快：趨勢燈（15 日均線方向＋KD 確認）、強弱燈（KD 50 上下＋K/D）、動能燈（漲跌＋成交量）
   function lights(b, ma, osc, K, D, vma5) {
     const tr = [], mo = [], st = [];
     let rng = 0; for (const x of b) rng += (x.h - x.l) / x.c;
@@ -303,13 +303,14 @@ if (parent !== window) document.documentElement.classList.add('embed');
       else if (sl < -flat) tr.push(above && kUp ? 0 : -1);    // 均線明顯向下：綠燈，只有站上均線且 K>D 才黃燈
       else if (sl > flat) tr.push(!above && !kUp ? 0 : 1);    // 均線明顯向上：紅燈，只有跌破均線且 K<D 才黃燈
       else tr.push(0);                                         // 均線走平（轉折區）：黃燈
+      // 動能燈（最快）：這根漲跌＋成交量；量縮到 5 日均量七成以下＝黃燈
       const pc = i > 0 ? b[i - 1].c : b[i].o, vm = vma5[i];
-      if (vm === null || b[i].v <= vm) mo.push(0);
+      if (vm !== null && b[i].v < 0.7 * vm) mo.push(0);
       else if (c > pc) mo.push(1);
       else if (c < pc) mo.push(-1);
       else mo.push(0);
-      const o = osc[i], op = i > 0 ? osc[i - 1] : o;
-      if (o > 0 && o >= op) st.push(1); else if (o < 0 && o <= op) st.push(-1); else st.push(0);
+      // 強弱燈（中等）：KD 在 50 之上或之下，加上 K 與 D 的位置
+      if (K[i] >= 50 && kUp) st.push(1); else if (K[i] < 50 && !kUp) st.push(-1); else st.push(0);
     }
     return { tr, mo, st };
   }
