@@ -57,7 +57,7 @@
   <div><b>趨勢燈</b>（15 日均線＋KD）：均線向下 → 綠（只有收盤站上均線且 K &gt; D 才黃）；均線向上 → 紅（只有收盤跌破均線且 K &lt; D 才黃）；均線走平（轉折區）→ 黃。</div>
   <div><b>強弱燈</b>（KD，節奏中等）：K ≥ 50 且 K &gt; D → 紅；K &lt; 50 且 K &lt; D → 綠；其他 → 黃。</div>
   <div><b>動能燈</b>（漲跌＋成交量，節奏最快）：收漲 → 紅；收跌 → 綠；量縮到 5 日均量七成以下或平盤 → 黃。</div>
-  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 延續前一根。</div>
+  <div><b>均線</b>：實線為 5 日均線。<b>多空線</b>：只有點、沒有實線，先畫 15 日均線（灰色細線），每根 K 棒在線上點一個點。顏色看強弱燈：紅燈 → 紅點；綠燈 → 黑點；黃燈 → 看 K 是否大於 D（K &gt; D 紅點、K &lt; D 黑點），所以走勢轉弱或轉強時會出現紅黑交錯。</div>
   <div><b>趨勢三階段</b>：先依 5 日均線的轉折把走勢切成上漲段、下跌段（比 15 日線反應快），再看 K 棒在波段中的位置——剛轉上＝0.5 階段、連續紅點且創新高＝多方佈局、紅黑點反覆＝警戒、上揚變緩＝2.5 階段、從高點回落＝多方退場；下跌段反過來，從下跌 0.5 階段開始。同一個波段裡階段只會依序往前走，不會跳過。左邊階段圖的藍圈＝游標指到那根 K 棒所在的階段。</div>
   <div class="mu">分價量為畫面區間內每天的成交量依價格分布（上方刻度單位：張），紅線為量最大的價位。價格為未還原權息的原始股價。</div>
 </div></div>
@@ -187,13 +187,14 @@ if (parent !== window) document.documentElement.classList.add('embed');
   }
 
   // 多空線：點畫在均線（預設 15 日）上，顏色看強弱燈（紅→紅點、綠→黑點、黃→延續前一根）
-  function calcDots(b, lt, ma) {
+  function calcDots(b, lt, ma, K, D) {
     const n = b.length, val = Array(n).fill(null), bull = Array(n).fill(null), why = Array(n).fill('');
     let st = null;
     for (let i = 0; i < n; i++) {
-      const v = lt.st[i];
-      let want = v === 1 ? true : v === -1 ? false : st;
-      why[i] = v === 1 ? '強弱紅燈' : v === -1 ? '強弱綠燈' : '強弱黃燈，延續前一根';
+      // 強弱燈紅＝紅點、綠＝黑點；黃燈時看 K 是否大於 D，讓轉弱／轉強時會出現紅黑交錯
+      const v = lt.st[i], kd = K[i] > D[i];
+      let want = v === 1 ? true : v === -1 ? false : kd;
+      why[i] = v === 1 ? '強弱紅燈' : v === -1 ? '強弱綠燈' : `強弱黃燈，K ${kd ? '>' : '<'} D`;
       if (want === null) want = b[i].c >= b[i].o;
       st = want; val[i] = ma[i]; bull[i] = st;
     }
@@ -353,7 +354,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const vols = all.map(x => x.v);
       const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
       const lt = lights(all, ma, osc, K, D, vma5);
-      const sar = calcDots(all, lt, ma);
+      const sar = calcDots(all, lt, ma, K, D);
       const stg = calcStages(all, sar, maLine), stage = stg.st, legs = stg.legs;
       let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
       if (i0 < 0) throw new Error('區間內沒有資料');
