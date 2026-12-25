@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-25 00:44",
+ "updated": "2026-12-25 15:43",
  "source": "FinMind",
  "stocks": [
   {
@@ -323,21 +323,9 @@
    "ind": "電子工業"
   }
  ],
- "calls": 305,
+ "calls": 303,
  "problems": [
-  "1301 法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "1303 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "2002 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "1216 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "2207 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "2912 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "1101 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "0050 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "0056 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "00878 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "006208 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "2464 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
-  "2049 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
+  "2049 法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
   "3044 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
   "6672 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
   "4576 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完",
