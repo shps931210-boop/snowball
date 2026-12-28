@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29 01:25",
+ "updated": "2026-12-29 04:15",
  "source": "FinMind",
  "stocks": [
   {
@@ -25,7 +25,7 @@
   {
    "code": "2382",
    "name": "廣達",
-   "ind": "電腦及週邊設備業"
+   "ind": "電子工業"
   },
   {
    "code": "3711",
@@ -50,7 +50,7 @@
   {
    "code": "3008",
    "name": "大立光",
-   "ind": "光電業"
+   "ind": "電子工業"
   },
   {
    "code": "2357",
@@ -65,7 +65,7 @@
   {
    "code": "3231",
    "name": "緯創",
-   "ind": "電子工業"
+   "ind": "電腦及週邊設備業"
   },
   {
    "code": "6669",
@@ -80,17 +80,17 @@
   {
    "code": "2395",
    "name": "研華",
-   "ind": "電腦及週邊設備業"
+   "ind": "電子工業"
   },
   {
    "code": "2327",
    "name": "國巨*",
-   "ind": "電子工業"
+   "ind": "電子零組件業"
   },
   {
    "code": "2301",
    "name": "光寶科",
-   "ind": "電子工業"
+   "ind": "電腦及週邊設備業"
   },
   {
    "code": "2412",
@@ -230,7 +230,7 @@
   {
    "code": "2464",
    "name": "盟立",
-   "ind": "其他電子業"
+   "ind": "電子工業"
   },
   {
    "code": "2049",
@@ -240,12 +240,12 @@
   {
    "code": "3044",
    "name": "健鼎",
-   "ind": "電子工業"
+   "ind": "電子零組件業"
   },
   {
    "code": "6672",
    "name": "騰輝電子-KY",
-   "ind": "電子工業"
+   "ind": "電子零組件業"
   },
   {
    "code": "4576",
@@ -255,7 +255,7 @@
   {
    "code": "6213",
    "name": "聯茂",
-   "ind": "電子零組件業"
+   "ind": "電子工業"
   },
   {
    "code": "8996",
@@ -285,7 +285,7 @@
   {
    "code": "2368",
    "name": "金像電",
-   "ind": "電子工業"
+   "ind": "電子零組件業"
   },
   {
    "code": "1815",
@@ -320,22 +320,11 @@
   {
    "code": "7822",
    "name": "倍利科",
-   "ind": "半導體業"
+   "ind": "電子工業"
   }
  ],
- "calls": 308,
+ "calls": 305,
  "problems": [
-  "1301 月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "1303 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "2002 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "1216 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "2207 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "2912 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "1101 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
-  "0050 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "0056 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "00878 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完；配息: FinMind 額度已用完",
-  "006208 股價: FinMind 額度已用完；法人: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完；配息: FinMind 額度已用完",
   "2464 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "2049 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
   "3044 股價: FinMind 額度已用完；法人: FinMind 額度已用完；本益比: FinMind 額度已用完；月營收: FinMind 額度已用完；EPS: FinMind 額度已用完；資券: FinMind 額度已用完；新聞: FinMind 額度已用完；股利: FinMind 額度已用完",
