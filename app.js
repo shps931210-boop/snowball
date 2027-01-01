@@ -38,7 +38,7 @@ function scBox(code){const x=SC?.map?.[code];if(!x)return'';const sv=v=>v==null?
  <div class="scbg"><div>收盤<b class="${cls(x.chp)}">${fmt(x.px,pxd(x.px))}</b></div><div>漲跌幅<b class="${cls(x.chp)}">${x.chp>0?'▲':x.chp<0?'▼':''}${fmt(Math.abs(x.chp),2)}%</b></div><div>全市場總分<b>${hex({score:x.sc,label:x.lb})} ${esc(x.lb)}</b></div>
  <div>本益比<b>${x.pe?fmt(x.pe,1)+' 倍':'—'}</b></div><div>殖利率<b>${x.yl!=null?fmt(x.yl,2)+'%':'—'}</b></div><div>月營收年增<b class="${cls(x.rm)}">${x.rm!=null?fmt(x.rm,1)+'%':'—'}</b></div><div>今年累計營收年增<b class="${cls(x.rc)}">${x.rc!=null?fmt(x.rc,1)+'%':'—'}</b></div><div>獲利動能<b class="${x.md?(x.md[1]?'up':'dn'):''}">${x.md?esc(x.md[0])+(x.md[2]!=null?' '+fmt(x.md[2]*100,1)+'%':''):'—'}</b></div><div>近四季 EPS<b>${x.e4?fmt(x.e4[0],2)+'<small>（前四季 '+fmt(x.e4[1],2)+'）</small>':'—'}</b></div></div>
  <div class="scbf">${SC_F.map((t,i)=>`<span>${t} ${sv(x.f[i])}</span>`).join('')}</div>
- <p class="note">這檔不在追蹤清單，所以沒有 K 線、財報和推估。上面是全市場選股用證交所／櫃買公開資料算的簡化總分（每項 −2～+2，少了需要財報的「估值空間」）。要看完整研究，請加入追蹤。</p></div>`}
+ <p class="note">這檔不在追蹤清單。上面是首頁全市場選股用證交所／櫃買／公開資訊觀測站資料算的總分（每項 −2～+2，少了需要推估 EPS 的「估值空間」），所以和追蹤股票在「買賣訊號」頁的分數可能不同。</p></div>`}
 const notFound=code=>scBox(code)+`<div class="panel addbox"><span>${esc(code)} 還沒在追蹤清單裡（目前追蹤 ${INDEX.stocks.length} 檔）。</span><button class="pri" data-add="${esc(code)}">加入追蹤，幫我抓資料</button></div>`;
 
 /* ---------- 指標 ---------- */
@@ -1202,7 +1202,7 @@ async function drawGK(g){const svg=$('gK'),D=await getGK(g.id);if(GS.sel!==g.id)
   if(t.dataset.v){st.n=+t.dataset.v;st.end=0}else if(t.dataset.z==='0')st.end=0;else{const z=+t.dataset.z,c=st.end+st.n/2;st.n=Math.max(10,st.n*z);st.end=c-st.n/2}kChart(svg,B,o);sync()};
  $('gKNote').innerHTML=`族群指數＝成分股以市值加權的每日漲跌連乘而成（${esc(B[0].d.replaceAll('-','/'))} 收盤＝1000），下方是族群成交金額（億元）。紅 K 收高、綠 K 收低；可左右拖曳、按「－／＋」或 Ctrl（Mac 按 ⌘）＋滾輪縮放。`}
 async function renderGroups(){
- await loadGroups();
+ await loadGroups();await loadScreen();
  if(!GR||!GR.groups||!GR.groups.length){$('gList').innerHTML='<p class="gempty">族群資料第一次產生中，大約 10～20 分鐘後重新整理就會出現。</p>';$('gDet').hidden=true;$('gTabs').innerHTML='';$('gHead').innerHTML='';return}
  $('gDet').hidden=false;
  GR.groups.forEach(g=>g.x=g.x||gExtra(g));
