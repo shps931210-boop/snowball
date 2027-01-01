@@ -1092,7 +1092,7 @@ function spark(c,up){const a=c.slice(-20),lo=Math.min(...a),hi=Math.max(...a),W=
 const ranks=(list,f)=>{const v=list.map(f);return v.map(x=>v.indexOf(x))};
 // 全市場選股的一列 → 首頁排行用的格式
 const scAdapt=x=>({c:x.c,s:{name:x.n,ind:x.i,etf:false,price:{c:x.sp||[x.px,x.px]}},R:{score:x.sc,label:x.lb,last:x.px},ch:x.chp,chp:x.chp/100,pez:{z:x.z},
- md:x.md?{t:x.md[0],g:x.md[1],v:x.md[2]}:null,d:SC.date,x});
+ md:x.md?{t:x.md[0],g:x.md[1],v:x.md[2]==null?null:Math.min(x.md[2],3)}:null,d:SC.date,x});
 async function renderHome(){
  await idxReady;
  if(!INDEX.stocks.length){$('hTop').innerHTML='<p class="note">資料還沒準備好。</p>';return}
@@ -1101,8 +1101,8 @@ async function renderHome(){
   homeRows=INDEX.stocks.map((x,i)=>{const s=data[i];if(!s||!s.price||!s.price.c||s.price.c.length<60)return null;try{return wCalc(s,x.code)}catch(e){return null}}).filter(Boolean)}
  const all=!!(SC&&SC.rows&&SC.rows.length),rows=all?SC.rows.filter(r=>r.liq).map(scAdapt):homeRows,byScore=rows.slice().sort((a,b)=>b.R.score-a.R.score||(b.x?.sr||0)-(a.x?.sr||0));
  // TOP 5 卡片
- const top=byScore.slice(0,5),tr=ranks(top,r=>r.R.score),lastD=rows.map(r=>r.d).sort().at(-1)||'';
- $('hDate').textContent=lastD.replaceAll('-','/')+' 收盤';
+ const top=byScore.slice(0,5),tr=all?top.map((_,i)=>i):ranks(top,r=>r.R.score),lastD=rows.map(r=>r.d).sort().at(-1)||'';
+ $('hDate').textContent=lastD.replaceAll('-','/')+' 收盤';$('hTie').textContent=all?'同分再比各項細分':'同分並列';
  $('hTop').innerHTML=top.map((r,i)=>`<div class="hcard" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
   <div class="hn">${med(tr[i])}<b>${esc(r.s.name)}</b></div><div class="hs">${esc(r.c)}・${esc(r.s.ind||'—')}</div>
   <div class="hp"><b class="${cls(r.ch)}">${fmt(r.R.last,pxd(r.R.last))}</b><span class="${cls(r.ch)}">${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.chp*100),2)}%</span>${spark(r.s.price.c,r.s.price.c.at(-1)>=r.s.price.c.at(-20))}</div></div>`).join('');
@@ -1113,10 +1113,10 @@ async function renderHome(){
  // 四欄排行
  const nonEtf=rows.filter(r=>!r.s.etf),g=G(),mine=g.codes.map(c=>homeRows.find(r=>r.c===c)).filter(Boolean).sort((a,b)=>b.R.score-a.R.score);
  const cols=[
-  {k:'win',t:'贏勢股',s:'總分最高',L:byScore,row:(r,i,rk)=>`${rk<3?med(rk):`<span class="hno">${rk+1}</span>`}<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${hex(r.R)}`,rk:r=>r.R.score},
+  {k:'win',t:'贏勢股',s:'總分最高',L:byScore,row:(r,i,rk)=>`${rk<3?med(rk):`<span class="hno">${rk+1}</span>`}<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${hex(r.R)}`,rk:all?null:r=>r.R.score},
   {k:'mine',t:esc(g.name),s:'依總分',L:mine,row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}${hex(r.R)}`,go:'watchlist',empty:'自選組合還沒有股票，到「自選股」頁加入。'},
   {k:'val',t:'價值股',s:'本益比位階最便宜',L:nonEtf.filter(r=>r.pez.z!=null).sort((a,b)=>a.pez.z-b.pez.z),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}`},
-  {k:'mom',t:'動能股',s:'獲利擴大、虧損縮小、由虧轉盈',L:nonEtf.filter(r=>r.md&&r.md.g).sort((a,b)=>momKey(b)-momKey(a)),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="營運成長，可以研究（近四季 EPS 比前四季）">${r.md.t}${r.md.v!=null?' '+fmt(r.md.v*100,1):''}</span>`}];
+  {k:'mom',t:'動能股',s:'獲利擴大、虧損縮小、由虧轉盈',L:nonEtf.filter(r=>r.md&&r.md.g).sort((a,b)=>all?(b.md.v??1)-(a.md.v??1)||(b.x.e4?.[0]||0)-(a.x.e4?.[0]||0):momKey(b)-momKey(a)),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="營運成長，可以研究（近四季 EPS 比前四季）">${r.md.t}${r.md.v!=null?' '+(r.md.v>=3?'300+':fmt(r.md.v*100,1)):''}</span>`}];
  $('hRanks').innerHTML=cols.map(C=>{const n=HS.more[C.k]?10:5,L=C.L.slice(0,n),rk=C.rk?ranks(L,C.rk):L.map((_,i)=>i);
   const btn=C.go?`<button data-go="${C.go}">全部 →</button>`:C.L.length>5?`<button data-more="${C.k}">${HS.more[C.k]?'收合 ↑':'更多 →'}</button>`:'';
   return`<div class="panel hrank"><div class="hrh"><b>${C.t}</b><small>${C.s}</small>${btn}</div>${L.length?L.map((r,i)=>`<div class="hrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">${C.row(r,i,rk[i])}</div>`).join(''):`<p class="hempty">${C.empty||'目前沒有符合的股票。'}</p>`}</div>`}).join('');
