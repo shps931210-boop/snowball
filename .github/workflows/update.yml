@@ -54,6 +54,11 @@ jobs:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           TZ: Asia/Taipei
         run: python scripts/history.py
+      - name: 技術分析 60 分 K（Yahoo）
+        continue-on-error: true
+        env:
+          TZ: Asia/Taipei
+        run: python scripts/k60.py
       - name: 存回 repository
         run: |
           git config user.name "github-actions[bot]"

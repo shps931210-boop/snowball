@@ -20,6 +20,8 @@
   @media(max-width:900px){.extra{grid-template-columns:1fr}}
   .xwrap{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .xwrap{position:relative}
+  .xbar{position:absolute;top:26px;left:196px;z-index:2}
+  .xbar select{font-size:12px;padding:3px 6px}
   .xwrap canvas{display:block;width:100%}
   #wrap .seg.sm,.seg.sm{position:absolute;top:26px;left:14px;z-index:2;border-width:1px;opacity:.95}
   .seg.sm button{font-size:12px;padding:3px 10px}
@@ -58,7 +60,7 @@
   <label class="pick">股票 <input type="text" id="sid" value="2454" list="stockList" placeholder="代碼或名稱" autocomplete="off" inputmode="search"><button id="go2" type="button">查詢</button></label>
   <datalist id="stockList"></datalist>
   <label id="dRangeL">日線顯示 <select id="dRange"><option value="6">近半年</option><option value="12" selected>近 1 年</option><option value="24">近 2 年</option><option value="60">近 5 年</option><option value="0">全部</option></select></label>
-  <select id="period" hidden><option value="D">日K</option><option value="W">週K</option><option value="M">月K</option></select>
+  <select id="period" hidden><option value="D">日K</option><option value="W">週K</option><option value="M">月K</option><option value="60">60分K</option></select>
   <label>起 <input type="month" id="from" value="2010-01"></label>
   <label>迄 <input type="month" id="to" value=""></label>
   <label>均線 <input type="number" id="maS" value="5" min="2" max="120"></label>
@@ -78,7 +80,7 @@
   <span class="mu" id="toolTip">選一種線，再到大圖上點一下（趨勢線點兩下：起點、終點）。線會跟著這檔股票存起來。</span>
 </div>
 <div id="wrap">
-  <div class="seg sm" id="seg"><button type="button" data-p="M">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D" class="on">日</button></div>
+  <div class="seg sm" id="seg"><button type="button" data-p="M">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D" class="on">日</button><button type="button" data-p="60">60分</button></div>
   <canvas id="chart"></canvas>
   <canvas id="overlay"></canvas>
   <div id="status">載入中…</div>
@@ -96,8 +98,8 @@
   <div class="mu">實線＝5 日均線。分價量紅線＝成交最多的價位。</div>
 </div></div>
 <div class="extra" id="extraBox">
-  <div class="xwrap"><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button></div><canvas id="chartM"></canvas></div>
-  <div class="xwrap"><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button></div><canvas id="chartW"></canvas></div>
+  <div class="xwrap"><div class="xbar" data-x="0"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36">近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0" selected>2010 起全部</option></select></div><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartM"></canvas></div>
+  <div class="xwrap"><div class="xbar" data-x="1"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36" selected>近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0">2010 起全部</option></select></div><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartW"></canvas></div>
 </div>
 
 
@@ -145,7 +147,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const r = await fetch(`data/s/${id}.json?v=${Date.now()}`);
       if (r.ok) {
         const j = await r.json(), p = j.price;
-        if (p && p.d && p.d.length) out = { name: j.name || '', rows: p.d.map((d, i) => ({ date: d, o: p.o[i], h: p.h[i], l: p.l[i], c: p.c[i], v: p.v[i] })) };
+        if (p && p.d && p.d.length) out = { name: j.name || '', instD: j.instD || null, hold: j.hold || null, shares: (j.basic && j.basic.shares) || null, rows: p.d.map((d, i) => ({ date: d, o: p.o[i], h: p.h[i], l: p.l[i], c: p.c[i], v: p.v[i] })) };
       }
     } catch (e) {}
     cache['L' + id] = out;
@@ -161,6 +163,18 @@ if (parent !== window) document.documentElement.classList.add('embed');
       if (r.ok) { const p = await r.json(); out = { from: p.from, rows: p.d.map((d, i) => ({ date: d, o: p.o[i], h: p.h[i], l: p.l[i], c: p.c[i], v: p.v[i] })) }; }
     } catch (e) {}
     cache['H' + id] = out;
+    return out;
+  }
+
+  // 60 分 K（追蹤股票每天由 Actions 從 Yahoo 抓好，存在 data/k60/）
+  async function fetchK60(id) {
+    if (cache['K' + id] !== undefined) return cache['K' + id];
+    let out = null;
+    try {
+      const r = await fetch(`data/k60/${id}.json?v=${Date.now()}`);
+      if (r.ok) { const p = await r.json(); if (p.d && p.d.length) out = p.d.map((d, i) => ({ date: d, o: p.o[i], h: p.h[i], l: p.l[i], c: p.c[i], v: p.v[i] })); }
+    } catch (e) {}
+    cache['K' + id] = out;
     return out;
   }
 
@@ -203,7 +217,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
       }
     }
     rows = rows.filter(r => r.date >= start && r.date <= end);
-    return { rows, name: local ? local.name : (NAMES[id] || ''), src, note };
+    return { rows, name: local ? local.name : (NAMES[id] || ''), src, note, chip: local ? { instD: local.instD, hold: local.hold, shares: local.shares } : null };
   }
 
   function weekKey(ds) {
@@ -396,7 +410,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   // ---------- 狀態 ----------
   let S = null; // 計算結果
   let chart = $('chart'), over = $('overlay');
-  const XV = [{ mode: 'M', chart: $('chartM'), S: null }, { mode: 'W', chart: $('chartW'), S: null }];
+  const XV = [{ mode: 'M', range: 0, chart: $('chartM'), S: null }, { mode: 'W', range: 36, chart: $('chartW'), S: null }];
   const scratch = document.createElement('canvas');
   const ctx = chart.getContext('2d'), octx = over.getContext('2d');
   let L = null; // 版面
@@ -428,32 +442,75 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const daily = got.rows;
       if (!daily.length) throw new Error('查無資料');
       S_from = from;
-      let mFrom = from;   // 日線 K 棒太多會擠成一團，大圖預設只看近 1 年（可改），下方月K、週K 照起迄畫
-      const dr = parseInt($('dRange').value);
-      if (mode === 'D' && dr) { const e = new Date(daily[daily.length - 1].date + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - dr + 1); const f = e.toISOString().slice(0, 7); if (f > mFrom) mFrom = f; }
-      S = compute(daily, mode, mFrom, { id, name: got.name, src: got.src, note: got.note, maN, maS });
-      XV.forEach(v => { v.S = compute(daily, v.mode, viewFrom(daily, v.mode, from), S); });
+      const k60 = (mode === '60' || XV.some(v => v.mode === '60')) ? await fetchK60(id) : null;
+      if (mode === '60' && !k60) throw new Error(`${id} 沒有 60 分資料（60 分 K 只有網站追蹤清單裡的股票有）`);
+      const meta = { id, name: got.name, src: got.src, note: got.note, maN, maS, chip: got.chip };
+      S = compute(mode === '60' ? k60 : daily, mode, viewFrom(mode === '60' ? k60 : daily, mode, from), meta);
+      S.daily = daily; S.meta = meta;
+      if (mode === '60') S.src = 'Yahoo 股價（60 分，非官方）';
+      XV.forEach(v => setView(v, k60));
       setStatus(null);
       draw(); drawExtra();
       showInfo(S.i1);
     } catch (e) {
-      setStatus('讀取失敗：' + e.message + '（若是次數限制，可填 FinMind Token 再試）');
+      setStatus('讀取失敗：' + e.message + (/FinMind/.test(e.message) ? '（若是次數限制，可填 FinMind Token 再試）' : ''));
     } finally { $('go').disabled = false; }
   }
 
   let S_from = null;
-  function viewFrom(daily, mode, from) {   // 日線 K 棒太多，照「日線顯示」只取最近一段
-    const dr = parseInt($('dRange').value);
-    if (mode !== 'D' || !dr) return from;
-    const e = new Date(daily[daily.length - 1].date + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - dr + 1);
+  function rangeFrom(rows, months, from) {   // 小圖自己的時間軸：最近幾個月（0＝從起始月份開始全部）
+    if (!months) return from;
+    const e = new Date(rows[rows.length - 1].date.slice(0, 10) + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - months + 1);
     const f = e.toISOString().slice(0, 7); return f > from ? f : from;
   }
-  document.querySelectorAll('.seg.sm').forEach(sg => sg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  function setView(v, k60) {
+    if (v.mode !== '60') { v.S = compute(S.daily, v.mode, rangeFrom(S.daily, v.range, S_from), S.meta); return; }
+    v.S = k60 ? compute(k60, '60', rangeFrom(k60, v.range, S_from), S.meta) : null;
+    if (v.S) v.S.src = 'Yahoo 股價（60 分，非官方）';
+  }
+  function viewFrom(daily, mode, from) {   // 日線 K 棒太多，照「日線顯示」只取最近一段；60 分只看近 2 個月
+    const dr = mode === '60' ? 2 : parseInt($('dRange').value);
+    if ((mode !== 'D' && mode !== '60') || !dr) return from;
+    const e = new Date(daily[daily.length - 1].date.slice(0, 10) + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - dr + 1);
+    const f = e.toISOString().slice(0, 7); return f > from ? f : from;
+  }
+  document.querySelectorAll('.xbar').forEach(xb => xb.querySelector('select').addEventListener('change', e => {
+    const v = XV[+xb.dataset.x]; v.range = parseInt(e.target.value) || 0;
+    if (S) (async () => { setView(v, v.mode === '60' ? await fetchK60(S.id) : null); drawExtra(); report(); })();
+  }));
+  document.querySelectorAll('.seg.sm[data-x]').forEach(sg => sg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     const v = XV[+sg.dataset.x]; if (v.mode === b.dataset.p) return;
     sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     v.mode = b.dataset.p;
-    if (S) { v.S = compute(S.daily, v.mode, viewFrom(S.daily, v.mode, S_from), S); drawExtra(); report(); }
+    if (S) (async () => { setView(v, v.mode === '60' ? await fetchK60(S.id) : null); drawExtra(); report(); })();
   })));
+
+  // 籌碼：每根 K 棒的 三大法人買賣超（張）、大戶（千張以上）持有張數、散戶（100 張以下）增減張數
+  function chipSeries(all, mode, chip) {
+    const n = all.length, inst = Array(n).fill(null), big = Array(n).fill(null), smallD = Array(n).fill(null);
+    if (!chip || mode === '60' || !n) return { inst, big, smallD };
+    const idx = d => {   // 日期屬於哪根 K 棒
+      let lo = 0, hi = n - 1; if (d < all[0].date.slice(0, 10)) return -1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (all[m].date <= d) lo = m; else hi = m - 1; }
+      if (all[lo].date < d && mode !== 'D') lo++;
+      if (mode === 'D' && all[lo].date !== d) return -1;
+      return lo < n ? lo : -1;
+    };
+    const I = chip.instD;
+    if (I) I.d.forEach((d, j) => { const k = idx(d); if (k >= 0) inst[k] = (inst[k] || 0) + (I.f[j] || 0) + (I.t[j] || 0) + (I.de[j] || 0); });
+    const H = chip.hold, sh = chip.shares;
+    if (H && sh) H.d.forEach((d, j) => {
+      let k = idx(d); if (k < 0 && mode === 'D') { k = all.findIndex(x => x.date >= d); if (k < 0) return; }   // 集保週資料落在假日就放到下一個交易日
+      if (k < 0) return;
+      const lot = pct => pct == null ? null : Math.round(pct / 100 * sh / 1000);
+      big[k] = lot(H.big[j]);
+      if (j > 0 && H.small[j] != null && H.small[j - 1] != null) smallD[k] = (smallD[k] || 0) + lot(H.small[j]) - lot(H.small[j - 1]);
+    });
+    // 大戶持有張數：週與週之間沿用上一筆，畫成連續線
+    const lastH = H && H.d.length ? H.d[H.d.length - 1] : '';
+    let last = null; for (let k = 0; k < n; k++) { if (big[k] != null) last = big[k]; else if (last != null && all[k].date <= lastH) big[k] = last; }
+    return { inst, big, smallD };
+  }
 
   function compute(daily, mode, from, meta) {
     const { maN, maS } = meta;
@@ -469,13 +526,17 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const stg = calcStages(all, sar), stage = stg.st, legs = stg.legs;
     let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
     if (i0 < 0) throw new Error('區間內沒有資料');
-    return { id: meta.id, daily, name: meta.name, src: meta.src, note: meta.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+    const chip = chipSeries(all, mode, meta.chip);
+    return { chip, id: meta.id, daily, name: meta.name, src: meta.src, note: meta.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
   }
 
   // 下方的月K、週K：借用主圖的畫法，畫到各自的畫布上
   function drawExtra() {
     const keep = [S, L, chart, over];
-    XV.forEach(v => { if (!v.S) return; S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); });
+    XV.forEach(v => {
+      if (!v.S) { const w = v.chart.parentElement.clientWidth, g = sizeCanvas(v.chart, w, 200); g.clearRect(0, 0, w, 200); g.fillStyle = '#6b7280'; g.font = '14px system-ui,sans-serif'; g.textAlign = 'center';
+        g.fillText(keep[0] ? `${keep[0].id} 沒有 60 分資料（只有追蹤清單裡的股票有）` : '', w / 2, 110); g.textAlign = 'left'; return; }
+      S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); });
     LW = null; [S, L, chart, over] = keep;
     if (S) drawStage(S.i1);
   }
@@ -493,9 +554,11 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
     const mini = !!LW;   // 下方月K／週K 小圖：只畫 K 線和 KD
     const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = mini ? 0 : 110, H3 = 100, LR = 26;
-    const y1 = top, y2 = y1 + H1 + 8, y3 = mini ? y2 : y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = mini ? y4 : y4 + LR * 3 + 4;
+    const HP = mini ? 0 : 80;   // 大圖 KD 下方：三大法人、大戶、散戶
+    const y1 = top, y2 = y1 + H1 + 8, y3 = mini ? y2 : y2 + H2 + 8, yI = y3 + H3 + 8, yB = yI + HP + 8, ySm = yB + HP + 8;
+    const y4 = mini ? y3 + H3 + 8 : ySm + HP + 8, yAxis = mini ? y4 : y4 + LR * 3 + 4;
     const H = yAxis + 26;
-    return { mini, W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
+    return { mini, HP, yI, yB, ySm, W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
   }
 
   function sizeCanvas(c, W, H) {
@@ -592,6 +655,29 @@ if (parent !== window) document.documentElement.classList.add('embed');
     line(g, i => S.D[i], yK, COL.D, 1.4);
     legend(g, L.y3, [['KD(9)', '#6b7280'], ['K', COL.K], ['D', COL.D]]);
 
+    // ===== 籌碼：三大法人、大戶、散戶 =====
+    if (!L.mini) {
+      const C = S.chip;
+      const bars = (y, arr, label, unit) => {
+        panelFrame(g, y, L.HP);
+        let mx = 0; for (let i = i0; i <= i1; i++) if (arr[i] != null) mx = Math.max(mx, Math.abs(arr[i]));
+        const mid = y + L.HP / 2, yv = v => mid - v / (mx || 1) * (L.HP / 2 - 6);
+        hline(g, mid, '#cbd5e1');
+        const bwid = Math.max(1, bw * 0.75);
+        for (let i = i0; i <= i1; i++) { const v = arr[i]; if (v == null || !v) continue; g.fillStyle = v > 0 ? COL.volUp : '#16a34a'; const yy = yv(v); g.fillRect(xOf(i) - bwid / 2, Math.min(yy, mid), bwid, Math.max(1, Math.abs(yy - mid))); }
+        if (mx) { axisLabel(g, '+' + fmtVol(mx), y + 8); axisLabel(g, '-' + fmtVol(mx), y + L.HP - 4); }
+        legend(g, y, [[label + (mx ? '' : '（這段期間沒有資料）'), '#6b7280']]);
+      };
+      bars(L.yI, C.inst, S.mode === '60' ? '三大法人（60 分 K 不提供）' : '三大法人買賣超（張）');
+      // 大戶持有張數（線）
+      panelFrame(g, L.yB, L.HP);
+      { let lo = Infinity, hi = -Infinity; for (let i = i0; i <= i1; i++) { const v = C.big[i]; if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+        if (hi >= lo) { if (hi === lo) { hi += 1; lo -= 1; } const yb = v => L.yB + 18 + (hi - v) / (hi - lo) * (L.HP - 24);
+          line(g, i => C.big[i], yb, '#b45309', 1.6); axisLabel(g, fmtVol(hi), L.yB + 8); axisLabel(g, fmtVol(lo), L.yB + L.HP - 4); }
+        legend(g, L.yB, [[hi >= lo ? '大戶持有張數（千張以上，集保每週）' : '大戶持有張數（這段期間沒有資料）', '#6b7280']]); }
+      bars(L.ySm, C.smallD, '散戶買賣（100 張以下，每週增減張數）');
+    }
+
     // ===== 燈號 =====
     const rows = L.mini ? [] : [['趨勢燈號', S.lt.tr], ['動能燈號', S.lt.mo], ['強弱燈號', S.lt.st]];
     rows.forEach(([name, arr], r) => {
@@ -616,7 +702,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
 
     // 標題
     g.fillStyle = COL.axis; g.font = 'bold 13px system-ui,sans-serif';
-    const ttl = `${S.id} ${S.name}（${{ M: '月', W: '週', D: '日' }[S.mode]}）`;
+    const ttl = `${S.id} ${S.name}（${{ M: '月', W: '週', D: '日', 60: '60分' }[S.mode]}）`;
     g.fillText(ttl, L.left + 4, 15);
     g.fillStyle = COL.ma; g.font = '12px system-ui,sans-serif';
     const mx = L.left + 14 + g.measureText(ttl).width;
@@ -652,9 +738,10 @@ if (parent !== window) document.documentElement.classList.add('embed');
   function xTicks() {
     const t = [], { all, i0, i1, mode } = S;
     const span = i1 - i0;
-    const byYear = mode !== 'D' || span > 500;
+    const byYear = mode !== 'D' && mode !== '60' || mode === 'D' && span > 500;
     for (let i = i0 + 1; i <= i1; i++) {
       const a = all[i - 1].date, b = all[i].date;
+      if (mode === '60') { if (a.slice(0, 10) !== b.slice(0, 10) && (i - i0) % 1 === 0) t.push([i, b.slice(5, 10).replace('-', '/')]); continue; }
       if (byYear ? a.slice(0, 4) !== b.slice(0, 4) : a.slice(0, 7) !== b.slice(0, 7))
         t.push([i, byYear ? b.slice(0, 4) : b.slice(0, 7).replace('-', '/')]);
     }
@@ -853,7 +940,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const a = S.all; let lo = 0, hi = a.length - 1;
     if (d <= a[0].date) return L.xOf(0);
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m].date <= d) lo = m; else hi = m - 1; }
-    if (S.mode !== 'D' && lo + 1 < a.length && a[lo].date < d) lo++;   // 週/月 K 以該期最後一天為日期
+    if ((S.mode === 'W' || S.mode === 'M') && lo + 1 < a.length && a[lo].date < d) lo++;   // 週/月 K 以該期最後一天為日期
     return L.xOf(lo);
   }
   function paintLine(g, ln, preview) {
