@@ -11,29 +11,35 @@
   證交所、櫃買月營收開放資料：最新一期當月年增、累計年增
 
 總分（0–100，跟「買賣訊號」頁同一套刻度，少了需要個股財報的「估值空間」）
-  本益比位置（權重 1.2）：目前本益比 ÷ 近一年多的平均本益比
+  本益比位置（權重 1.2）：目前本益比 ÷ 近五年每月底本益比的平均（資料不到兩年時用近一年多每天的）
   成長動能（權重 1.2）：最新月營收年增＋今年累計營收年增
   技術面（權重 1.0）：月線、季線、RSI、KD，算法同買賣訊號頁
   法人籌碼（權重 0.9）：近 10 日三大法人買賣超金額 ÷ 近 10 日成交金額
   每項 −2～+2，總分＝50＋加權平均×25
-動能（獲利擴大）：近四季 EPS ÷ 前四季 EPS − 1，EPS 用「收盤價 ÷ 本益比」反推
-  （證交所本益比＝收盤價 ÷ 近四季 EPS），比較今天和約一年前（250 個交易日前）。
+動能：近四季 EPS 合計 vs 前四季（公開資訊觀測站綜合損益表彙總表的累計 EPS 相減），
+  分成獲利擴大／虧損縮小／由虧轉盈（成長）與獲利下修／虧損擴大／由盈轉虧；
+  觀測站抓不到時，上市股改用「收盤價 ÷ 本益比」反推今天和一年前的近四季 EPS。
 只用 Python 內建模組。
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
-from datetime import date
+import urllib.parse
+import urllib.request
+from datetime import date, timedelta
+from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import groups as G  # noqa: E402
 
 RAW, OUT, NOW, log = G.RAW, G.OUT, G.NOW, G.log
+PEH = RAW / "pe"
 MAX_SEC = int(os.environ.get("SCREEN_MAX_SEC", "600"))
-MIN_VAL = 30.0      # 近 20 日平均成交金額下限（百萬元），太冷門的不進排行
+MIN_VAL = 10.0      # 近 20 日平均成交金額下限（百萬元），太冷門的不進排行
 INST_DAYS = 10
 YEAR_BACK = 250
 
@@ -80,36 +86,224 @@ def otc_pe(d: date):
     return None
 
 
+def tw_pe(d: date):
+    """上市某天的本益比：{代號: 本益比}；None＝當天沒開盤"""
+    js = G.fetch(f"https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date={d:%Y%m%d}&selectType=ALL&response=json")
+    for fields, data in G.tables(js):
+        ic, ip = G.col(fields, "代號"), G.col(fields, "本益比")
+        if ic is None or ip is None:
+            continue
+        out = {}
+        for r in data:
+            pe = G.num(r[ip])
+            if pe and pe > 0:
+                out[str(r[ic]).strip()] = pe
+        return out
+    return None
+
+
+def month_ends(n=60):
+    y, m = G.TODAY.year, G.TODAY.month
+    out = []
+    for _ in range(n):
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+        nx = date(y + (m == 12), m % 12 + 1, 1)
+        out.append((f"{y}-{m:02d}", nx - timedelta(days=1)))
+    return out
+
+
 def backfill(days: list[str]):
-    """新到舊補：每天的 ope（上櫃本益比）、近 10 天的 inst（法人）"""
+    """近 10 天的法人、最新一天的上櫃本益比、近五年每月底的本益比"""
     t0 = time.time()
-    got = fails = 0
-    for i, ds in enumerate(reversed(days)):
-        if time.time() - t0 > MAX_SEC:
-            log(f"選股補歷史時間到（補了 {got} 筆），剩下的下次再補")
-            break
+    got = 0
+    for i, ds in enumerate(reversed(days[-INST_DAYS:])):
         p = RAW / f"{ds}.json"
         rec = G.load_json(p, {})
         dirty = False
-        d = date.fromisoformat(ds)
-        if i < INST_DAYS and "inst" not in rec:
+        if "inst" not in rec:
             q = {**(rec.get("otc") or {}), **(rec.get("tw") or {})}
-            inst = G.inst_latest(d, {c: x[3] for c, x in q.items()})
+            inst = G.inst_latest(date.fromisoformat(ds), {c: x[3] for c, x in q.items()})
             if inst:
                 rec["inst"] = inst; dirty = True
-        if "ope" not in rec and rec.get("otc") and fails < 4:
-            o = otc_pe(d)
-            if o is None:
-                fails += 1
-            else:
+        if i == 0 and "ope" not in rec and rec.get("otc"):
+            o = otc_pe(date.fromisoformat(ds))
+            if o:
                 rec["ope"] = {c: v[0] for c, v in o.items() if v[0]}
-                if i == 0:
-                    rec["oyl"] = {c: v[1] for c, v in o.items() if v[1] is not None}
-                dirty = True; fails = 0
+                rec["oyl"] = {c: v[1] for c, v in o.items() if v[1] is not None}
+                dirty = True
         if dirty:
             p.write_text(json.dumps(rec, separators=(",", ":")), encoding="utf-8")
             got += 1
-    log(f"選股補歷史：{got} 筆，花 {time.time() - t0:.0f} 秒")
+    PEH.mkdir(parents=True, exist_ok=True)
+    fails = {"tw": 0, "otc": 0}
+    for ym, last in month_ends():
+        if time.time() - t0 > MAX_SEC:
+            log("本益比歷史時間到，剩下的下次再補")
+            break
+        p = PEH / f"{ym}.json"
+        rec = G.load_json(p, {})
+        for mk, fn in (("tw", tw_pe), ("otc", otc_pe)):
+            if mk in rec or fails[mk] >= 3:
+                continue
+            d = last
+            for _ in range(7):
+                while d.weekday() > 4:
+                    d -= timedelta(days=1)
+                try:
+                    r = fn(d)
+                except Exception as e:
+                    log(f"本益比 {mk} {d} 失敗：{e}")
+                    r = None
+                    fails[mk] += 1
+                    break
+                if r is None and mk == "otc":
+                    fails[mk] += 1
+                    break
+                if r:
+                    rec[mk] = r if mk == "tw" else {c: v[0] for c, v in r.items() if v[0]}
+                    rec[mk + "d"] = d.isoformat()
+                    fails[mk] = 0
+                    break
+                d -= timedelta(days=1)
+        if rec:
+            p.write_text(json.dumps(rec, separators=(",", ":")), encoding="utf-8")
+    log(f"選股補資料：法人 {got} 天，本益比月資料 {sum(1 for x in PEH.glob('*.json'))} 個月，花 {time.time() - t0:.0f} 秒")
+
+
+# ---------------------------------------------------------------- 每季 EPS（公開資訊觀測站彙總表）
+class _TP(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tables, self.row, self.cell, self.inc = [], None, "", False
+
+    def handle_starttag(self, t, a):
+        if t == "table":
+            self.tables.append([])
+        elif t == "tr":
+            self.row = []
+        elif t in ("td", "th"):
+            self.inc, self.cell = True, ""
+
+    def handle_endtag(self, t):
+        if t in ("td", "th") and self.row is not None:
+            self.row.append(self.cell.strip()); self.inc = False
+        elif t == "tr" and self.row is not None and self.tables:
+            self.tables[-1].append(self.row); self.row = None
+
+    def handle_data(self, d):
+        if self.inc:
+            self.cell += d
+
+
+MOPS = ["https://mopsov.twse.com.tw/mops/web/ajax_t163sb04", "https://mops.twse.com.tw/mops/web/ajax_t163sb04"]
+mops_ok: list[str] = []
+
+
+def mops_eps(mk: str, y: int, s: int):
+    """某年某季累計 EPS：{代號: EPS}；None＝抓不到，{}＝還沒公布"""
+    body = urllib.parse.urlencode({"encodeURIComponent": 1, "step": 1, "firstin": 1, "off": 1, "isQuery": "Y",
+                                   "TYPEK": "sii" if mk == "tw" else "otc", "year": y - 1911, "season": f"{s:02d}"}).encode()
+    for u in mops_ok + [x for x in MOPS if x not in mops_ok]:
+        try:
+            w = 4 - (time.time() - G._last)
+            if w > 0:
+                time.sleep(w)
+            req = urllib.request.Request(u, data=body, headers={**G.UA, "Content-Type": "application/x-www-form-urlencoded", "Accept": "text/html,*/*"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                html = r.read().decode("utf-8", "replace")
+            G._last = time.time()
+        except Exception as e:
+            G._last = time.time()
+            log(f"EPS {mk} {y}Q{s} 失敗：{u.split('/')[2]} {e}")
+            continue
+        tp = _TP()
+        tp.feed(html)
+        out = {}
+        for t in tp.tables:
+            hi = next((i for i, r in enumerate(t) if "公司代號" in r and any("每股盈餘" in c for c in r)), None)
+            if hi is None:
+                continue
+            h = t[hi]
+            ic, ie = h.index("公司代號"), next(i for i, c in enumerate(h) if "每股盈餘" in c)
+            for r in t[hi + 1:]:
+                if len(r) == len(h) and r[ic].strip():
+                    v = G.num(r[ie])
+                    if v is not None:
+                        out[r[ic].strip()] = v
+        if out or "查無" in html or "無應編製" in html or "不存在" in html:
+            if u not in mops_ok:
+                mops_ok.insert(0, u)
+            return out
+        log(f"EPS {mk} {y}Q{s} 解析不到：{u.split('/')[2]} " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))[:120])
+    return None
+
+
+def eps4():
+    """{代號: (近四季 EPS, 前四季 EPS)}，用各年各季的累計 EPS 相減；沒抓到就回傳 {}"""
+    ED = RAW / "eps"
+    ED.mkdir(parents=True, exist_ok=True)
+
+    def get(mk, y, s, fresh=False):
+        p = ED / f"{mk}-{y}-{s}.json"
+        if p.exists():
+            return G.load_json(p, None)
+        r = mops_eps(mk, y, s)
+        if r and len(r) > 100:
+            p.write_text(json.dumps(r, separators=(",", ":")), encoding="utf-8")
+            return r
+        return r if fresh else None
+
+    out = {}
+    for mk in ("tw", "otc"):
+        y, s = G.TODAY.year, (G.TODAY.month - 1) // 3  # 最新可能公布的一季
+        if s == 0:
+            y, s = y - 1, 4
+        cur = None
+        for _ in range(3):
+            cur = get(mk, y, s, True)
+            if cur is None and not mops_ok:
+                break
+            if cur and len(cur) > 100:
+                break
+            y, s = (y, s - 1) if s > 1 else (y - 1, 4)
+            cur = None
+        if not cur:
+            log(f"EPS {mk}：抓不到最新一季")
+            continue
+        if s == 4:
+            a, b = cur, get(mk, y - 1, 4) or {}
+            for c in a:
+                if c in b:
+                    out[c] = (a[c], b[c])
+        else:
+            f1, c1, f2, c2 = get(mk, y - 1, 4), get(mk, y - 1, s), get(mk, y - 2, 4), get(mk, y - 2, s)
+            if None in (f1, c1, f2, c2):
+                log(f"EPS {mk}：歷史季度不齊")
+                continue
+            for c in cur:
+                if c in f1 and c in c1 and c in f2 and c in c2:
+                    out[c] = (cur[c] + f1[c] - c1[c], c1[c] + f2[c] - c2[c])
+        log(f"EPS {mk}：最新 {y}Q{s}，{sum(1 for c in out if c in cur)} 家有近八季")
+        EPSQ[mk] = f"{y}Q{s}"
+    return out
+
+
+EPSQ: dict[str, str] = {}
+
+
+def mom_dir(t4, p4):
+    """同 app.js momDir：[說明, 是否成長, 比例]"""
+    if t4 == 0 and p4 == 0:
+        return None
+    if p4 > 0 and t4 > 0:
+        return ["獲利擴大", 1, round(t4 / p4 - 1, 4)] if t4 >= p4 else ["獲利下修", 0, round(t4 / p4 - 1, 4)]
+    if p4 < 0 and t4 < 0:
+        return ["虧損縮小", 1, round((t4 - p4) / -p4, 4)] if t4 >= p4 else ["虧損擴大", 0, round((t4 - p4) / -p4, 4)]
+    if p4 <= 0 and t4 > 0:
+        return ["由虧轉盈", 1, None]
+    return ["由盈轉虧", 0, None]
 
 
 # ---------------------------------------------------------------- 指標（同 app.js）
@@ -157,6 +351,13 @@ def main() -> int:
         log("資料不足，略過選股")
         return 0
     backfill(days)
+    E = eps4()
+    PM = {}  # 每月底本益比 {代號: [..]}
+    for p in sorted(PEH.glob("*.json")):
+        rec = G.load_json(p, {})
+        for mk in ("tw", "otc"):
+            for c, v in (rec.get(mk) or {}).items():
+                PM.setdefault(c, []).append(v)
     REV = G.revenue()
     # 上市殖利率
     YL = {}
@@ -198,11 +399,15 @@ def main() -> int:
         cl = s["c"]
         last = cl[-1]
         F = {}
-        # 本益比位置
+        # 本益比位置：目前本益比 vs 近五年每月底本益比（不到兩年就用每天的）
         pe = s["pe"][-1]
-        hist = [x for x in s["pe"] if x]
+        e = E.get(c)
+        if not pe and e and e[0] > 0 and s["d"][-1] == ld and B[c]["mk"] == "otc" and not any(x for x in s["pe"]):
+            pe = round(last / e[0], 2)  # 上櫃本益比還沒抓到：用近四季 EPS 自己算
+        hist = PM.get(c, []) if len(PM.get(c, [])) >= 24 else [x for x in s["pe"] if x]
+        nh = len(hist)
         z = None
-        if pe and len(hist) >= 60:
+        if pe and (nh >= 60 or (nh >= 24 and hist is PM.get(c))):
             avg = sum(hist) / len(hist)
             rel = pe / avg - 1
             F["pe"] = step(-rel, .2, .07, -.1, -.25)
@@ -227,12 +432,10 @@ def main() -> int:
         W = {"pe": 1.2, "gr": 1.2, "ta": 1.0, "in": .9}
         ws = sum(W[k_] for k_ in F)
         score = round(50 + sum(F[k_] * W[k_] for k_ in F) / ws * 25)
-        # 動能：近四季 EPS vs 前四季（收盤 ÷ 本益比）
-        mom = None
-        if pe and n > YEAR_BACK:
-            pe0 = s["pe"][-1 - YEAR_BACK]
-            if pe0:
-                mom = (last / pe) / (cl[-1 - YEAR_BACK] / pe0) - 1
+        # 動能：近四季 EPS vs 前四季（公開資訊觀測站；抓不到就用收盤價 ÷ 本益比反推）
+        md = mom_dir(*e) if e else None
+        if md is None and pe and n > YEAR_BACK and s["pe"][-1 - YEAR_BACK]:
+            md = mom_dir(last / pe, cl[-1 - YEAR_BACK] / s["pe"][-1 - YEAR_BACK]) + ["pe"]
         v20 = sum(s["v"][-20:]) / min(20, n)
         b = B[c]
         row = {"c": c, "n": b["name"], "i": G.IND.get(b["ind"], b["ind"] or ""), "mk": b["mk"], "px": last,
@@ -240,7 +443,7 @@ def main() -> int:
                "sc": score, "lb": next(t_ for v_, t_ in VERD if score >= v_),
                "f": [F.get(k_) for k_ in ("pe", "gr", "ta", "in")],
                "pe": pe, "z": round(z, 2) if z is not None else None, "yl": YL.get(c),
-               "mom": round(mom, 4) if mom is not None else None,
+               "md": md, "e4": [round(e[0], 2), round(e[1], 2)] if e else None,
                "rm": round(rv[1], 1) if rv else None, "rc": round(rv[2], 1) if rv else None,
                "v20": round(v20 / 100, 2), "liq": v20 >= MIN_VAL}
         rows.append(row)
@@ -250,7 +453,7 @@ def main() -> int:
         r["sp"] = S[r["c"]]["c"][-20:]
     ym = max((v[3] for v in REV.values()), default="")
     out = {"date": ld, "updated": NOW.strftime("%Y-%m-%d %H:%M"), "n": len(rows), "nliq": len(top),
-           "minVal": MIN_VAL / 100, "days": len(days), "instDays": len(inst_days), "revYm": ym,
+           "minVal": MIN_VAL / 100, "days": len(days), "instDays": len(inst_days), "revYm": ym, "epsQ": EPSQ, "peMonths": len(list(PEH.glob("*.json"))),
            "otcPe": sum(1 for r in rows if r["mk"] == "otc" and r["z"] is not None), "rows": rows, "log": G.log_lines[-30:]}
     (OUT / "screen.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"選股完成：{len(rows)} 檔有分數，{len(top)} 檔成交量夠進排行")

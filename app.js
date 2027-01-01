@@ -36,7 +36,7 @@ const SC_F=['本益比位置','成長動能','技術面','法人籌碼'];
 function scBox(code){const x=SC?.map?.[code];if(!x)return'';const sv=v=>v==null?'<span class="gna">—</span>':`<b class="${cls(v)}">${v>0?'+':''}${v}</b>`;
  return`<div class="panel scbox"><div class="scbh"><b>${esc(x.n)} ${esc(x.c)}</b><small>${esc(x.i||'')}・${x.mk==='otc'?'上櫃':'上市'}・${esc((SC.date||'').replaceAll('-','/'))} 收盤</small></div>
  <div class="scbg"><div>收盤<b class="${cls(x.chp)}">${fmt(x.px,pxd(x.px))}</b></div><div>漲跌幅<b class="${cls(x.chp)}">${x.chp>0?'▲':x.chp<0?'▼':''}${fmt(Math.abs(x.chp),2)}%</b></div><div>全市場總分<b>${hex({score:x.sc,label:x.lb})} ${esc(x.lb)}</b></div>
- <div>本益比<b>${x.pe?fmt(x.pe,1)+' 倍':'—'}</b></div><div>殖利率<b>${x.yl!=null?fmt(x.yl,2)+'%':'—'}</b></div><div>月營收年增<b class="${cls(x.rm)}">${x.rm!=null?fmt(x.rm,1)+'%':'—'}</b></div><div>今年累計營收年增<b class="${cls(x.rc)}">${x.rc!=null?fmt(x.rc,1)+'%':'—'}</b></div><div>近四季 EPS 成長<b class="${cls(x.mom)}">${x.mom!=null?pct(x.mom,1):'—'}</b></div></div>
+ <div>本益比<b>${x.pe?fmt(x.pe,1)+' 倍':'—'}</b></div><div>殖利率<b>${x.yl!=null?fmt(x.yl,2)+'%':'—'}</b></div><div>月營收年增<b class="${cls(x.rm)}">${x.rm!=null?fmt(x.rm,1)+'%':'—'}</b></div><div>今年累計營收年增<b class="${cls(x.rc)}">${x.rc!=null?fmt(x.rc,1)+'%':'—'}</b></div><div>獲利動能<b class="${x.md?(x.md[1]?'up':'dn'):''}">${x.md?esc(x.md[0])+(x.md[2]!=null?' '+fmt(x.md[2]*100,1)+'%':''):'—'}</b></div><div>近四季 EPS<b>${x.e4?fmt(x.e4[0],2)+'<small>（前四季 '+fmt(x.e4[1],2)+'）</small>':'—'}</b></div></div>
  <div class="scbf">${SC_F.map((t,i)=>`<span>${t} ${sv(x.f[i])}</span>`).join('')}</div>
  <p class="note">這檔不在追蹤清單，所以沒有 K 線、財報和推估。上面是全市場選股用證交所／櫃買公開資料算的簡化總分（每項 −2～+2，少了需要財報的「估值空間」）。要看完整研究，請加入追蹤。</p></div>`}
 const notFound=code=>scBox(code)+`<div class="panel addbox"><span>${esc(code)} 還沒在追蹤清單裡（目前追蹤 ${INDEX.stocks.length} 檔）。</span><button class="pri" data-add="${esc(code)}">加入追蹤，幫我抓資料</button></div>`;
@@ -1092,7 +1092,7 @@ function spark(c,up){const a=c.slice(-20),lo=Math.min(...a),hi=Math.max(...a),W=
 const ranks=(list,f)=>{const v=list.map(f);return v.map(x=>v.indexOf(x))};
 // 全市場選股的一列 → 首頁排行用的格式
 const scAdapt=x=>({c:x.c,s:{name:x.n,ind:x.i,etf:false,price:{c:x.sp||[x.px,x.px]}},R:{score:x.sc,label:x.lb,last:x.px},ch:x.chp,chp:x.chp/100,pez:{z:x.z},
- md:x.mom!=null&&x.mom>0?{t:'獲利擴大',g:1,v:x.mom}:null,d:SC.date,x});
+ md:x.md?{t:x.md[0],g:x.md[1],v:x.md[2]}:null,d:SC.date,x});
 async function renderHome(){
  await idxReady;
  if(!INDEX.stocks.length){$('hTop').innerHTML='<p class="note">資料還沒準備好。</p>';return}
@@ -1106,7 +1106,7 @@ async function renderHome(){
  $('hTop').innerHTML=top.map((r,i)=>`<div class="hcard" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">
   <div class="hn">${med(tr[i])}<b>${esc(r.s.name)}</b></div><div class="hs">${esc(r.c)}・${esc(r.s.ind||'—')}</div>
   <div class="hp"><b class="${cls(r.ch)}">${fmt(r.R.last,pxd(r.R.last))}</b><span class="${cls(r.ch)}">${r.ch>0?'▲':r.ch<0?'▼':''}${fmt(Math.abs(r.chp*100),2)}%</span>${spark(r.s.price.c,r.s.price.c.at(-1)>=r.s.price.c.at(-20))}</div></div>`).join('');
- $('hTopNote').textContent=all?`從上市＋上櫃全部公司挑選（${SC.nliq} 檔近 20 日平均成交金額 ≥ ${SC.minVal} 億元），股價與漲跌幅為 ${lastD.replaceAll('-','/')} 收盤，走勢為近 20 個交易日。總分用本益比位置、營收成長、技術面、法人籌碼四項算，刻度同「買賣訊號」頁。`:`股價與單日漲跌幅為 ${lastD.replaceAll('-','/')} 收盤・走勢為近 20 個交易日・總分算法同「買賣訊號」頁（全市場資料還沒產生，暫時只看追蹤的股票）`;
+ $('hTopNote').textContent=all?`從上市＋上櫃全部公司挑選（${SC.nliq} 檔近 20 日平均成交金額 ≥ ${SC.minVal} 億元），股價與漲跌幅為 ${lastD.replaceAll('-','/')} 收盤，走勢為近 20 個交易日。總分用本益比位置（近五年）、營收成長、技術面、法人籌碼四項算，刻度同「買賣訊號」頁。`:`股價與單日漲跌幅為 ${lastD.replaceAll('-','/')} 收盤・走勢為近 20 個交易日・總分算法同「買賣訊號」頁（全市場資料還沒產生，暫時只看追蹤的股票）`;
  $('hScope').textContent=all?`每交易日盤後更新・範圍是上市＋上櫃全部公司（${SC.nliq} 檔）；自選組合那欄只看你的自選股`:'每交易日盤後更新・範圍是目前追蹤的股票';
  // 大盤評價
  await loadMarket();renderGauge(MK&&MK.pe?peStat(MS.yr):null,$('hGauge'));
@@ -1116,7 +1116,7 @@ async function renderHome(){
   {k:'win',t:'贏勢股',s:'總分最高',L:byScore,row:(r,i,rk)=>`${rk<3?med(rk):`<span class="hno">${rk+1}</span>`}<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${hex(r.R)}`,rk:r=>r.R.score},
   {k:'mine',t:esc(g.name),s:'依總分',L:mine,row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}${hex(r.R)}`,go:'watchlist',empty:'自選組合還沒有股票，到「自選股」頁加入。'},
   {k:'val',t:'價值股',s:'本益比位階最便宜',L:nonEtf.filter(r=>r.pez.z!=null).sort((a,b)=>a.pez.z-b.pez.z),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span>${zTag(r.pez.z)}`},
-  {k:'mom',t:'動能股',s:all?'近四季 EPS 比前四季成長最多':'獲利擴大、虧損縮小、由虧轉盈',L:nonEtf.filter(r=>r.md&&r.md.g).sort((a,b)=>momKey(b)-momKey(a)),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="營運成長，可以研究（近四季 EPS 比前四季${all?'，EPS 由收盤價÷本益比反推':''}）">${r.md.t}${r.md.v!=null?' '+fmt(r.md.v*100,1):''}</span>`}];
+  {k:'mom',t:'動能股',s:'獲利擴大、虧損縮小、由虧轉盈',L:nonEtf.filter(r=>r.md&&r.md.g).sort((a,b)=>momKey(b)-momKey(a)),row:r=>`<span class="hrn">${esc(r.s.name)}<span>${esc(r.c)}</span></span><span class="wbx u" title="營運成長，可以研究（近四季 EPS 比前四季）">${r.md.t}${r.md.v!=null?' '+fmt(r.md.v*100,1):''}</span>`}];
  $('hRanks').innerHTML=cols.map(C=>{const n=HS.more[C.k]?10:5,L=C.L.slice(0,n),rk=C.rk?ranks(L,C.rk):L.map((_,i)=>i);
   const btn=C.go?`<button data-go="${C.go}">全部 →</button>`:C.L.length>5?`<button data-more="${C.k}">${HS.more[C.k]?'收合 ↑':'更多 →'}</button>`:'';
   return`<div class="panel hrank"><div class="hrh"><b>${C.t}</b><small>${C.s}</small>${btn}</div>${L.length?L.map((r,i)=>`<div class="hrow" data-c="${esc(r.c)}" tabindex="0" role="link" aria-label="${esc(r.s.name)} ${esc(r.c)}，看個股研究">${C.row(r,i,rk[i])}</div>`).join(''):`<p class="hempty">${C.empty||'目前沒有符合的股票。'}</p>`}</div>`}).join('');
