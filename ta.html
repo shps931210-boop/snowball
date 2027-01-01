@@ -12,7 +12,10 @@
   h1{font-size:18px;margin:0 8px 0 0;font-weight:700}
   label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
   input,select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:var(--text)}
-  input[type=text]{width:80px} input[type=number]{width:56px} input.tok{width:150px}
+  input[type=text]{width:80px}
+  .pick{font-size:14px;color:var(--text);font-weight:600}
+  .pick input{width:170px;font-size:15px;padding:7px 10px;border:1.5px solid var(--accent)}
+  .pick button{padding:8px 14px} input[type=number]{width:56px} input.tok{width:150px}
   button{font:inherit;font-size:13px;padding:6px 14px;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
   button:disabled{opacity:.5;cursor:default}
   #info{padding:8px 16px;font-size:14px;background:#fff;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;min-height:38px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
@@ -34,10 +37,11 @@
 <body>
 <header>
   <h1>技術分析</h1>
-  <label>代號 <input type="text" id="sid" value="2454"></label>
+  <label class="pick">股票 <input type="text" id="sid" value="2454" list="stockList" placeholder="代碼或名稱" autocomplete="off" inputmode="search"><button id="go2" type="button">查詢</button></label>
+  <datalist id="stockList"></datalist>
   <label>週期 <select id="period"><option value="M">月K</option><option value="W">週K</option><option value="D">日K</option></select></label>
-  <label>起 <input type="month" id="from" value="2009-03"></label>
-  <label>迄 <input type="month" id="to" value="2017-04"></label>
+  <label>起 <input type="month" id="from" value="2010-01"></label>
+  <label>迄 <input type="month" id="to" value=""></label>
   <label>均線 <input type="number" id="maS" value="5" min="2" max="120"></label>
   <label>多空線 <input type="number" id="maN" value="15" min="2" max="120"></label>
   <label>FinMind Token <input type="password" class="tok" id="token" placeholder="可留空"></label>
@@ -75,6 +79,24 @@ if (parent !== window) document.documentElement.classList.add('embed');
     lt:{1:'#e53935',0:'#facc15','-1':'#16a34a'}
   };
 
+  // ---------- 股票清單（輸入代碼或名稱都可以） ----------
+  const NAMES = {};
+  function addName(c, n) { if (c && n && !NAMES[c]) NAMES[c] = n; }
+  async function loadNames() {
+    try { const j = await (await fetch('data/index.json?v=' + Date.now())).json(); (j.stocks || []).forEach(x => addName(x.code, x.name)); } catch (e) {}
+    try { const j = await (await fetch('data/groups.json?v=' + Date.now())).json(); (j.groups || []).forEach(g => (g.members || []).forEach(m => addName(m[0], m[1]))); } catch (e) {}
+    const dl = $('stockList'); dl.innerHTML = '';
+    const f = document.createDocumentFragment();
+    Object.keys(NAMES).sort().forEach(c => { const o = document.createElement('option'); o.value = `${c} ${NAMES[c]}`; f.appendChild(o); });
+    dl.appendChild(f);
+  }
+  function resolveId(raw) {
+    const t = raw.trim(); if (!t) return '';
+    const m = t.match(/^([0-9A-Za-z]{4,6})\b/); if (m) return m[1].toUpperCase();
+    const exact = Object.keys(NAMES).find(c => NAMES[c] === t); if (exact) return exact;
+    const part = Object.keys(NAMES).find(c => NAMES[c].includes(t)); return part || t;
+  }
+
   // ---------- 資料 ----------
   const cache = {};
   let tokenSaved = '';
@@ -93,6 +115,18 @@ if (parent !== window) document.documentElement.classList.add('embed');
       }
     } catch (e) {}
     cache['L' + id] = out;
+    return out;
+  }
+
+  // 早期股價（2004 起到 data/s 開始前），追蹤清單裡的股票由 Actions 先抓好存在 data/h/
+  async function fetchHist(id) {
+    if (cache['H' + id] !== undefined) return cache['H' + id];
+    let out = null;
+    try {
+      const r = await fetch(`data/h/${id}.json`);
+      if (r.ok) { const p = await r.json(); out = { from: p.from, rows: p.d.map((d, i) => ({ date: d, o: p.o[i], h: p.h[i], l: p.l[i], c: p.c[i], v: p.v[i] })) }; }
+    } catch (e) {}
+    cache['H' + id] = out;
     return out;
   }
 
@@ -116,22 +150,26 @@ if (parent !== window) document.documentElement.classList.add('embed');
   const dayBefore = ds => { const d = new Date(ds + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
   async function getDaily(id, start, end, token) {
-    const local = await fetchLocal(id);
-    let rows = local ? local.rows.filter(r => r.date >= start && r.date <= end) : [];
-    let src = local ? 'Snowball 資料庫' : '', note = '';
+    const [local, hist] = await Promise.all([fetchLocal(id), fetchHist(id)]);
     const firstLocal = local ? local.rows[0].date : null;
-    if (!local || start < firstLocal) {
-      const fEnd = local && end >= firstLocal ? dayBefore(firstLocal) : end;
+    let rows = local ? local.rows.slice() : [];
+    let src = local ? 'Snowball 資料庫' : '', note = '';
+    if (hist && local) rows = hist.rows.filter(r => r.date < firstLocal).concat(rows);
+    const covered = local && hist && hist.from <= start;   // 早期資料已經存好，不必再問 FinMind
+    if (!covered && (!local || start < firstLocal)) {
+      const fEnd = local ? dayBefore(firstLocal) : end;
       try {
         const older = await fetchFinMind(id, start, fEnd, token);
-        rows = older.filter(r => r.date >= start && r.date <= end).concat(rows);
-        src = local && end >= firstLocal ? 'FinMind（較早）＋ Snowball 資料庫' : 'FinMind';
+        const have = new Set(rows.map(r => r.date));
+        rows = older.filter(r => !have.has(r.date)).concat(rows).sort((a, b) => a.date < b.date ? -1 : 1);
+        src = local ? 'FinMind（較早）＋ Snowball 資料庫' : 'FinMind 即時';
       } catch (e) {
-        if (!rows.length) throw new Error('FinMind 讀取失敗：' + e.message);
-        note = `較早的資料抓不到（${e.message}），只顯示 ${firstLocal.replace(/-/g, '/')} 之後`;
+        if (!rows.length) throw new Error(local ? 'FinMind 讀取失敗：' + e.message : `${id} 不在網站追蹤清單，要即時向 FinMind 查詢，但失敗了（${e.message}）`);
+        note = `較早的資料抓不到（${e.message}），只顯示 ${rows[0].date.replace(/-/g, '/')} 之後`;
       }
     }
-    return { rows, name: local ? local.name : '', src, note };
+    rows = rows.filter(r => r.date >= start && r.date <= end);
+    return { rows, name: local ? local.name : (NAMES[id] || ''), src, note };
   }
 
   function weekKey(ds) {
@@ -328,7 +366,9 @@ if (parent !== window) document.documentElement.classList.add('embed');
   let L = null; // 版面
 
   async function load() {
-    const id = $('sid').value.trim();
+    const id = resolveId($('sid').value);
+    if (id) $('sid').value = NAMES[id] ? `${id} ${NAMES[id]}` : id;
+    if (!$('to').value) $('to').value = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
     const mode = $('period').value;
     const from = $('from').value, to = $('to').value;
     const maN = Math.max(2, parseInt($('maN').value) || 15);
@@ -727,11 +767,16 @@ if (parent !== window) document.documentElement.classList.add('embed');
   over.addEventListener('mousemove', onMove);
   over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) { drawStage(S.i1); showInfo(S.i1); } });
   $('go').addEventListener('click', load);
+  $('go2').addEventListener('click', load);
+  $('sid').addEventListener('change', () => { if (/^[0-9A-Za-z]{4,6} /.test($('sid').value)) load(); });
+  $('sid').addEventListener('focus', () => $('sid').select());
   ['sid', 'maN', 'maS'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); report(); }, 120); });
   // 放在 Snowball 分頁裡（iframe）時，把高度回報給外層，讓分頁不會出現內捲軸
   function report() { if (parent !== window) parent.postMessage({ taHeight: document.documentElement.scrollHeight }, '*'); }
   new ResizeObserver(report).observe(document.body);
+  $('to').value = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
+  loadNames();
   load();
 })();
 </script>
