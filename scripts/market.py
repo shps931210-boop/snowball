@@ -175,7 +175,7 @@ def main() -> int:
         d = roc(x["日期"])
         q = next((r for r in tw["qik"] if roc(r["Date"]) == d), None)
         m["head"] = {"date": d, "close": num(x["收盤指數"]), "chg": round(sign * (num(x["漲跌點數"]) or 0), 2),
-                     "pct": round(sign * (num(x["漲跌百分比"]) or 0), 2),
+                     "pct": round(sign * abs(num(x["漲跌百分比"]) or 0), 2),  # 百分比本身已帶正負號，取絕對值再套方向
                      "value": round(num(q["TradeValue"]) / 1e8, 2) if q else None,
                      "shares": round(num(q["TradeVolume"]) / 1e8, 2) if q else None}
     step("今日概況", head)
@@ -206,7 +206,7 @@ def main() -> int:
             if base not in val:
                 continue
             sign = -1 if r["漲跌"].strip() == "-" else 1
-            rows.append({"name": base, "idx": num(r["收盤指數"]), "pct": round(sign * (num(r["漲跌百分比"]) or 0), 2),
+            rows.append({"name": base, "idx": num(r["收盤指數"]), "pct": round(sign * abs(num(r["漲跌百分比"]) or 0), 2),
                          "val": round(val[base] / 1e8, 2), "share": round(val[base] / tot * 100, 2) if tot else None})
         rows.sort(key=lambda r: -r["val"])
         if not rows:
