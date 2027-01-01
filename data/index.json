@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01 23:19",
+ "updated": "2027-01-02 01:31",
  "source": "證交所、櫃買中心、FinMind",
  "stocks": [
   {
@@ -323,6 +323,6 @@
    "ind": "電子工業"
   }
  ],
- "calls": 1,
+ "calls": 61,
  "problems": []
 }
