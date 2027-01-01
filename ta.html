@@ -20,6 +20,13 @@
   @media(max-width:900px){.extra{grid-template-columns:1fr}}
   .xwrap{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .xwrap canvas{display:block;width:100%}
+  .tools{margin:12px 12px 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px}
+  .tools button{background:#fff;color:var(--text);border:1px solid #d1d5db;padding:5px 11px}
+  .tools button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tools button.ghost{color:var(--muted)}
+  .tools .sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+  .tools .mu{font-size:12px}
+  #wrap.drawing #overlay{cursor:copy}
   .seg{display:inline-flex;border:1.5px solid var(--accent);border-radius:8px;overflow:hidden}
   .seg button{border-radius:0;background:#fff;color:var(--accent);font-size:15px;font-weight:600;padding:7px 16px}
   .seg button+button{border-left:1px solid #bfd3fb}
@@ -28,7 +35,7 @@
   button:disabled{opacity:.5;cursor:default}
   #info{padding:8px 16px;font-size:14px;background:#fff;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;min-height:38px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
   #info b{font-weight:700} .up{color:#e53935} .dn{color:#16a34a} .mu{color:var(--muted)}
-  #wrap{position:relative;background:#fff;margin:12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  #wrap{position:relative;background:#fff;margin:8px 12px 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   #wrap canvas{display:block;width:100%}
   #overlay{position:absolute;left:0;top:0;cursor:crosshair}
   #status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--muted);background:rgba(255,255,255,.85);text-align:center;padding:20px}
@@ -58,6 +65,16 @@
   <button id="go">載入</button>
 </header>
 <div id="info"><span class="mu">把滑鼠移到圖上看每根K棒的數值</span></div>
+<div class="tools" id="tools">
+  <b>技術指標・畫線</b>
+  <button type="button" data-t="trend">╱ 趨勢線</button>
+  <button type="button" data-t="h">─ 水平線</button>
+  <button type="button" data-t="v">│ 垂直線</button>
+  <span class="sep"></span>
+  <button type="button" id="undoLn" class="ghost">復原</button>
+  <button type="button" id="clearLn" class="ghost">全部清除</button>
+  <span class="mu" id="toolTip">選一種線，再到大圖上點一下（趨勢線點兩下：起點、終點）。線會跟著這檔股票存起來。</span>
+</div>
 <div id="wrap">
   <canvas id="chart"></canvas>
   <canvas id="overlay"></canvas>
@@ -442,6 +459,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const keep = [S, L, chart, over];
     XV.forEach(v => { if (!v.S) return; S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); });
     LW = null; [S, L, chart, over] = keep;
+    if (S) drawStage(S.i1);
   }
 
   function setStatus(t) { const el = $('status'); if (t) { el.textContent = t; el.style.display = 'flex'; } else el.style.display = 'none'; }
@@ -589,6 +607,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     drawStage(S.i1);
     g.fillStyle = '#9ca3af'; g.font = '11px system-ui,sans-serif'; g.textAlign = 'right';
     g.fillText(`資料：${S.src}${S.note ? '｜' + S.note : ''}`, L.left + L.plotW, 15); g.textAlign = 'left';
+    if (chart === $('chart')) drawLines();
   }
 
   function panelFrame(g, y, h) {
@@ -798,7 +817,73 @@ if (parent !== window) document.documentElement.classList.add('embed');
     showInfo(i);
   }
 
+  // ---------- 技術指標：畫線（趨勢線、水平線、垂直線），用日期＋價格存，換週期也對得上 ----------
+  let tool = null, pend = null, hoverPt = null;
+  const LKEY = id => 'ta_lines_' + id;
+  const getLines = () => { try { return JSON.parse(localStorage.getItem(LKEY(S.id)) || '[]'); } catch (e) { return []; } };
+  const setLines = a => { try { localStorage.setItem(LKEY(S.id), JSON.stringify(a)); } catch (e) {} };
+  function ptAt(e) {
+    const r = over.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < L.left || x > L.left + L.barArea || y < L.y1 || y > L.y1 + L.H1) return null;
+    const i = Math.min(S.i1, Math.max(S.i0, S.i0 + Math.floor((x - L.left) / L.bw)));
+    return { d: S.all[i].date, p: +(L.hi - (y - L.y1) / L.H1 * (L.hi - L.lo)).toFixed(2) };
+  }
+  function xOfDate(d) {   // 找日期落在哪根 K 棒
+    const a = S.all; let lo = 0, hi = a.length - 1;
+    if (d <= a[0].date) return L.xOf(0);
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m].date <= d) lo = m; else hi = m - 1; }
+    if (S.mode !== 'D' && lo + 1 < a.length && a[lo].date < d) lo++;   // 週/月 K 以該期最後一天為日期
+    return L.xOf(lo);
+  }
+  function paintLine(g, ln, preview) {
+    const xL = L.left, xR = L.left + L.barArea, yT = L.y1, yB = L.y1 + L.H1;
+    g.save(); g.beginPath(); g.rect(xL, yT, L.plotW, L.H1); if (ln.t !== 'v') g.clip();
+    g.strokeStyle = ln.t === 'h' ? '#7c3aed' : ln.t === 'v' ? '#0891b2' : '#ea580c';
+    g.lineWidth = 1.6; g.setLineDash(preview ? [5, 4] : []);
+    g.beginPath();
+    if (ln.t === 'h') { const y = L.yP(ln.p1); g.moveTo(xL, y); g.lineTo(xR, y); }
+    else if (ln.t === 'v') { const x = Math.round(xOfDate(ln.d1)) + .5; g.moveTo(x, yT); g.lineTo(x, L.yAxis); }
+    else { const xa = xOfDate(ln.d1), ya = L.yP(ln.p1), xb = xOfDate(ln.d2), yb = L.yP(ln.p2); g.moveTo(xa, ya); g.lineTo(xb, yb);
+      if (xb !== xa) { const k = (yb - ya) / (xb - xa), xe = Math.max(xa, xb) === xb ? xR : xL; g.stroke(); g.setLineDash([2, 4]); g.beginPath(); g.moveTo(xb, yb); g.lineTo(xe, yb + k * (xe - xb)); } }
+    g.stroke(); g.restore();
+    g.font = '11px system-ui,sans-serif'; g.fillStyle = g.strokeStyle;
+    if (ln.t === 'h') { const y = L.yP(ln.p1); if (y > yT && y < yB) { g.fillRect(L.left + L.plotW + 2, y - 9, L.right - 6, 18); g.fillStyle = '#fff'; g.fillText(fmt(ln.p1), L.left + L.plotW + 6, y + 4); } }
+    if (ln.t === 'v') g.fillText(ln.d1.replace(/-/g, '/'), Math.round(xOfDate(ln.d1)) + 4, yT + 12);
+  }
+  function drawLines() {
+    if (!S || !L) return;
+    const g = chart.getContext('2d');
+    getLines().forEach(ln => paintLine(g, ln));
+  }
+  function setTool(t) {
+    tool = tool === t ? null : t; pend = null;
+    document.querySelectorAll('#tools button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tool));
+    $('wrap').classList.toggle('drawing', !!tool);
+    $('toolTip').textContent = !tool ? '選一種線，再到大圖上點一下（趨勢線點兩下：起點、終點）。線會跟著這檔股票存起來。'
+      : tool === 'trend' ? '趨勢線：在大圖上點起點，再點終點。' : tool === 'h' ? '水平線：在大圖上點要畫的價位。' : '垂直線：在大圖上點要畫的日期。';
+    octx.clearRect(0, 0, over.width, over.height);
+  }
+  document.querySelectorAll('#tools button[data-t]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.t)));
+  $('undoLn').addEventListener('click', () => { if (!S) return; const a = getLines(); a.pop(); setLines(a); pend = null; draw(); });
+  $('clearLn').addEventListener('click', () => { if (!S) return; setLines([]); pend = null; draw(); });
+  over.addEventListener('click', e => {
+    if (!tool || !S || !L) return;
+    const pt = ptAt(e); if (!pt) return;
+    let ln = null;
+    if (tool === 'h') ln = { t: 'h', p1: pt.p };
+    else if (tool === 'v') ln = { t: 'v', d1: pt.d };
+    else if (!pend) { pend = pt; $('toolTip').textContent = '趨勢線：再點一下終點。'; return; }
+    else { ln = { t: 'trend', d1: pend.d, p1: pend.p, d2: pt.d, p2: pt.p }; if (ln.d2 < ln.d1) ln = { t: 'trend', d1: pt.d, p1: pt.p, d2: pend.d, p2: pend.p }; pend = null; }
+    const a = getLines(); a.push(ln); setLines(a);
+    setTool(tool);   // 畫完一條就收起工具，避免誤點
+    draw();
+  });
+  const previewMove = e => {
+    if (tool === 'trend' && pend && S && L) { const pt = ptAt(e); if (pt) paintLine(octx, { t: 'trend', d1: pend.d, p1: pend.p, d2: pt.d, p2: pt.p }, true); }
+  };
+
   over.addEventListener('mousemove', onMove);
+  over.addEventListener('mousemove', previewMove);
   over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) { drawStage(S.i1); showInfo(S.i1); } });
   $('go').addEventListener('click', load);
   $('go2').addEventListener('click', load);
