@@ -22,7 +22,9 @@
   .xwrap{position:relative}
   .xbar{position:absolute;top:26px;left:196px;z-index:2}
   .xbar select{font-size:12px;padding:3px 6px}
-  .xwrap canvas{display:block;width:100%}
+  .xwrap canvas{display:block;width:100%;touch-action:pan-y;cursor:grab}
+  .xstage{border-top:1px solid var(--line)}
+  .xwrap .xstage canvas{cursor:default}
   #wrap .seg.sm,.seg.sm{position:absolute;top:26px;left:14px;z-index:2;border-width:1px;opacity:.95}
   .seg.sm button{font-size:12px;padding:3px 10px}
   .tools{margin:12px 12px 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px}
@@ -42,7 +44,8 @@
   #info b{font-weight:700} .up{color:#e53935} .dn{color:#16a34a} .mu{color:var(--muted)}
   #wrap{position:relative;background:#fff;margin:8px 12px 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   #wrap canvas{display:block;width:100%}
-  #overlay{position:absolute;left:0;top:0;cursor:crosshair}
+  #overlay{position:absolute;left:0;top:0;cursor:crosshair;touch-action:pan-y}
+  #overlay.grab{cursor:grabbing}
   #status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--muted);background:rgba(255,255,255,.85);text-align:center;padding:20px}
   .bottom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 12px 24px;align-items:start}
   @media(max-width:900px){.bottom{grid-template-columns:1fr}}
@@ -78,6 +81,7 @@
   <button type="button" id="undoLn" class="ghost">復原</button>
   <button type="button" id="clearLn" class="ghost">全部清除</button>
   <span class="mu" id="toolTip">選一種線，再到大圖上點一下（趨勢線點兩下：起點、終點）。線會跟著這檔股票存起來。</span>
+  <span class="mu" style="margin-left:auto">大圖：滾輪往前拉遠、往後放大，按住左右拖曳移動時間軸，雙擊回到最新</span>
 </div>
 <div id="wrap">
   <div class="seg sm" id="seg"><button type="button" data-p="M">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D" class="on">日</button><button type="button" data-p="60">60分</button></div>
@@ -98,8 +102,8 @@
   <div class="mu">實線＝5 日均線。分價量紅線＝成交最多的價位。</div>
 </div></div>
 <div class="extra" id="extraBox">
-  <div class="xwrap"><div class="xbar" data-x="0"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36">近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0" selected>2010 起全部</option></select></div><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartM"></canvas></div>
-  <div class="xwrap"><div class="xbar" data-x="1"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36" selected>近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0">2010 起全部</option></select></div><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartW"></canvas></div>
+  <div class="xwrap"><div class="xbar" data-x="0"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36">近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0" selected>2010 起全部</option></select></div><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartM"></canvas><div class="xstage"><canvas id="stageM"></canvas></div></div>
+  <div class="xwrap"><div class="xbar" data-x="1"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36" selected>近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0">2010 起全部</option></select></div><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartW"></canvas><div class="xstage"><canvas id="stageW"></canvas></div></div>
 </div>
 
 
@@ -410,7 +414,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   // ---------- 狀態 ----------
   let S = null; // 計算結果
   let chart = $('chart'), over = $('overlay');
-  const XV = [{ mode: 'M', range: 0, chart: $('chartM'), S: null }, { mode: 'W', range: 36, chart: $('chartW'), S: null }];
+  const XV = [{ mode: 'M', range: 0, chart: $('chartM'), stage: $('stageM'), S: null }, { mode: 'W', range: 36, chart: $('chartW'), stage: $('stageW'), S: null }];
   const scratch = document.createElement('canvas');
   const ctx = chart.getContext('2d'), octx = over.getContext('2d');
   let L = null; // 版面
@@ -536,7 +540,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     XV.forEach(v => {
       if (!v.S) { const w = v.chart.parentElement.clientWidth, g = sizeCanvas(v.chart, w, 200); g.clearRect(0, 0, w, 200); g.fillStyle = '#6b7280'; g.font = '14px system-ui,sans-serif'; g.textAlign = 'center';
         g.fillText(keep[0] ? `${keep[0].id} 沒有 60 分資料（只有追蹤清單裡的股票有）` : '', w / 2, 110); g.textAlign = 'left'; return; }
-      S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); });
+      S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); v.L = L; drawStage(v.hi != null ? Math.min(v.hi, S.i1) : S.i1, v.stage); });
     LW = null; [S, L, chart, over] = keep;
     if (S) drawStage(S.i1);
   }
@@ -711,7 +715,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     g.fillStyle = COL.sarUp; g.beginPath(); g.arc(dx, 11, 3, 0, Math.PI * 2); g.fill();
     g.fillStyle = COL.sarDn; g.beginPath(); g.arc(dx + 9, 11, 3, 0, Math.PI * 2); g.fill();
     g.fillStyle = COL.axis; g.fillText(`多空線（MA${S.maN}）`, dx + 17, 15);
-    drawStage(S.i1);
+    if (!LW) drawStage(S.i1);
     g.fillStyle = '#9ca3af'; g.font = '11px system-ui,sans-serif'; g.textAlign = 'right';
     g.fillText(`資料：${S.src}${S.note ? '｜' + S.note : ''}`, L.left + L.plotW, 15); g.textAlign = 'left';
     if (chart === $('chart')) drawLines();
@@ -787,14 +791,15 @@ if (parent !== window) document.documentElement.classList.add('embed');
     ['② 空方警戒期', 1150, 450, 'left', 0], ['下跌 2.5', 1195, 775, 'right', 0], ['③ 空方回補期', 1390, 700, 'center', 1],
     ['0 階段', 1395, 820, 'center', 1]
   ];
-  function drawStage(i) {
+  function drawStage(i, cv) {
     if (!S) return;
-    const W = stageCv.parentElement.clientWidth; if (W < 200) return;
+    const stageCv_ = cv || stageCv;
+    const W = stageCv_.parentElement.clientWidth; if (W < 200) return;
     const sc = (W - 28) / 1520, top = 30, dh = 720 * sc;            // 跟原圖同比例，弧度不變形
-    const H = Math.round(top + dh + 100), g = sizeCanvas(stageCv, W, H);
+    const H = Math.round(top + dh + 100), g = sizeCanvas(stageCv_, W, H);
     g.clearRect(0, 0, W, H);
     g.fillStyle = COL.axis; g.font = 'bold 12.5px system-ui,sans-serif';
-    g.fillText('趨勢三階段（多空線）', 12, 20);
+    g.fillText(cv ? `趨勢三階段（多空線・${{ M: '月K', W: '週K', D: '日K', 60: '60分K' }[S.mode]}）` : '趨勢三階段（多空線）', 12, 20);
     const X = x => 14 + (x - 60) * sc, Y = y => top + (y - 110) * sc;
     const r = Math.max(2.2, 7 * sc);
     for (const [x, y, c] of IKKYU) {
@@ -974,7 +979,72 @@ if (parent !== window) document.documentElement.classList.add('embed');
   document.querySelectorAll('#tools button[data-t]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.t)));
   $('undoLn').addEventListener('click', () => { if (!S) return; const a = getLines(); a.pop(); setLines(a); pend = null; draw(); });
   $('clearLn').addEventListener('click', () => { if (!S) return; setLines([]); pend = null; draw(); });
+  // ---------- 大圖縮放、拖曳：滾輪往前＝拉遠（看更多K棒），往後＝放大；按住左右拖＝移動時間軸 ----------
+  let raf = 0, drag = null, dragged = false;
+  const redraw = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); showInfo(S.i1); }); };
+  function setWin(a, b) {
+    const n = S.all.length, minN = 20;
+    let w = Math.max(minN, Math.min(n, b - a + 1));
+    a = Math.round(a); a = Math.max(0, Math.min(n - w, a));
+    S.i0 = a; S.i1 = a + w - 1; redraw();
+  }
+  over.addEventListener('wheel', e => {
+    if (!S || !L) return;
+    e.preventDefault();
+    const r = over.getBoundingClientRect(), x = e.clientX - r.left;
+    const w = S.i1 - S.i0 + 1, f = Math.min(1, Math.max(0, (x - L.left) / L.barArea));
+    const k = e.deltaY < 0 ? 1.15 : 1 / 1.15;   // 往前滾（deltaY<0）拉遠，往後滾放大
+    const nw = Math.round(Math.max(20, w * k)), anchor = S.i0 + f * w;
+    setWin(anchor - f * nw, anchor - f * nw + nw - 1);
+  }, { passive: false });
+  over.addEventListener('pointerdown', e => {
+    if (!S || !L || tool || e.button > 0) return;
+    drag = { x: e.clientX, i0: S.i0, i1: S.i1, id: e.pointerId }; dragged = false;
+  });
+  over.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!dragged && Math.abs(dx) < 4) return;
+    if (!dragged) { dragged = true; over.classList.add('grab'); try { over.setPointerCapture(e.pointerId); } catch (er) {} }
+    const shift = Math.round(-dx / L.bw);
+    setWin(drag.i0 + shift, drag.i1 + shift);
+  });
+  const endDrag = () => { if (drag) { drag = null; over.classList.remove('grab'); } };
+  over.addEventListener('pointerup', endDrag); over.addEventListener('pointercancel', endDrag);
+  // 下方小圖也一樣：滾輪縮放、拖曳移動、雙擊回到最新
+  XV.forEach(v => {
+    const cv = v.chart; let dg = null, rq = 0;
+    const redrawX = () => { if (rq) return; rq = requestAnimationFrame(() => { rq = 0; drawExtra(); }); };
+    const win = (a, b) => { const V = v.S, n = V.all.length, w = Math.max(20, Math.min(n, b - a + 1)); a = Math.max(0, Math.min(n - w, Math.round(a))); V.i0 = a; V.i1 = a + w - 1; redrawX(); };
+    cv.addEventListener('wheel', e => {
+      if (!v.S || !v.L) return; e.preventDefault();
+      const r = cv.getBoundingClientRect(), x = e.clientX - r.left, V = v.S, w = V.i1 - V.i0 + 1;
+      const f = Math.min(1, Math.max(0, (x - v.L.left) / v.L.barArea)), nw = Math.round(Math.max(20, w * (e.deltaY < 0 ? 1.15 : 1 / 1.15))), an = V.i0 + f * w;
+      win(an - f * nw, an - f * nw + nw - 1);
+    }, { passive: false });
+    cv.addEventListener('pointerdown', e => { if (v.S && v.L && e.button < 1) dg = { x: e.clientX, i0: v.S.i0, i1: v.S.i1, id: e.pointerId, on: false }; });
+    const stageAt = e => {   // 滑鼠移到哪根 K 棒，下面的三階段圖就跟著標到哪
+      if (!v.S || !v.L) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+      if (x < v.L.left || x > v.L.left + v.L.barArea) return;
+      const V = v.S, i = Math.min(V.i1, Math.max(V.i0, V.i0 + Math.floor((x - v.L.left) / v.L.bw)));
+      v.hi = i; const keep = S; S = V; drawStage(i, v.stage); S = keep;
+    };
+    cv.addEventListener('mouseleave', () => { if (!v.S) return; v.hi = null; const keep = S; S = v.S; drawStage(S.i1, v.stage); S = keep; });
+    cv.addEventListener('click', stageAt);
+    cv.addEventListener('pointermove', e => {
+      if (!dg || !dg.on) stageAt(e);
+      if (!dg || e.pointerId !== dg.id) return; const dx = e.clientX - dg.x;
+      if (!dg.on && Math.abs(dx) < 4) return;
+      if (!dg.on) { dg.on = true; try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
+      const sh = Math.round(-dx / v.L.bw); win(dg.i0 + sh, dg.i1 + sh);
+    });
+    const end = () => { dg = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    cv.addEventListener('dblclick', () => { if (v.S) { const n = v.S.all.length; win(n - (v.S.i1 - v.S.i0 + 1), n - 1); } });
+  });
+  over.addEventListener('dblclick', () => { if (S && !tool) { const n = S.all.length; setWin(n - (S.i1 - S.i0 + 1), n - 1); } });   // 雙擊回到最新
+
   over.addEventListener('click', e => {
+    if (dragged) { dragged = false; return; }
     if (!tool || !S || !L) return;
     const pt = ptAt(e); if (!pt) return;
     let ln = null;
