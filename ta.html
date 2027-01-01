@@ -19,7 +19,10 @@
   .extra{margin:0 12px 24px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media(max-width:900px){.extra{grid-template-columns:1fr}}
   .xwrap{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .xwrap{position:relative}
   .xwrap canvas{display:block;width:100%}
+  #wrap .seg.sm,.seg.sm{position:absolute;top:26px;left:14px;z-index:2;border-width:1px;opacity:.95}
+  .seg.sm button{font-size:12px;padding:3px 10px}
   .tools{margin:12px 12px 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13px}
   .tools button{background:#fff;color:var(--text);border:1px solid #d1d5db;padding:5px 11px}
   .tools button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -54,7 +57,6 @@
   <h1>技術分析</h1>
   <label class="pick">股票 <input type="text" id="sid" value="2454" list="stockList" placeholder="代碼或名稱" autocomplete="off" inputmode="search"><button id="go2" type="button">查詢</button></label>
   <datalist id="stockList"></datalist>
-  <div class="seg" id="seg"><button type="button" data-p="D" class="on">日線</button><button type="button" data-p="W">週線</button><button type="button" data-p="M">月線</button></div>
   <label id="dRangeL">日線顯示 <select id="dRange"><option value="6">近半年</option><option value="12" selected>近 1 年</option><option value="24">近 2 年</option><option value="60">近 5 年</option><option value="0">全部</option></select></label>
   <select id="period" hidden><option value="D">日K</option><option value="W">週K</option><option value="M">月K</option></select>
   <label>起 <input type="month" id="from" value="2010-01"></label>
@@ -76,6 +78,7 @@
   <span class="mu" id="toolTip">選一種線，再到大圖上點一下（趨勢線點兩下：起點、終點）。線會跟著這檔股票存起來。</span>
 </div>
 <div id="wrap">
+  <div class="seg sm" id="seg"><button type="button" data-p="M">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D" class="on">日</button></div>
   <canvas id="chart"></canvas>
   <canvas id="overlay"></canvas>
   <div id="status">載入中…</div>
@@ -93,8 +96,8 @@
   <div class="mu">實線＝5 日均線。分價量紅線＝成交最多的價位。</div>
 </div></div>
 <div class="extra" id="extraBox">
-  <div class="xwrap"><canvas id="chartM"></canvas></div>
-  <div class="xwrap"><canvas id="chartW"></canvas></div>
+  <div class="xwrap"><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button></div><canvas id="chartM"></canvas></div>
+  <div class="xwrap"><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button></div><canvas id="chartW"></canvas></div>
 </div>
 
 
@@ -424,11 +427,12 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const got = await getDaily(id, fetchStart, end, token);
       const daily = got.rows;
       if (!daily.length) throw new Error('查無資料');
+      S_from = from;
       let mFrom = from;   // 日線 K 棒太多會擠成一團，大圖預設只看近 1 年（可改），下方月K、週K 照起迄畫
       const dr = parseInt($('dRange').value);
       if (mode === 'D' && dr) { const e = new Date(daily[daily.length - 1].date + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - dr + 1); const f = e.toISOString().slice(0, 7); if (f > mFrom) mFrom = f; }
       S = compute(daily, mode, mFrom, { id, name: got.name, src: got.src, note: got.note, maN, maS });
-      XV.forEach(v => { v.S = compute(daily, v.mode, from, S); });
+      XV.forEach(v => { v.S = compute(daily, v.mode, viewFrom(daily, v.mode, from), S); });
       setStatus(null);
       draw(); drawExtra();
       showInfo(S.i1);
@@ -436,6 +440,20 @@ if (parent !== window) document.documentElement.classList.add('embed');
       setStatus('讀取失敗：' + e.message + '（若是次數限制，可填 FinMind Token 再試）');
     } finally { $('go').disabled = false; }
   }
+
+  let S_from = null;
+  function viewFrom(daily, mode, from) {   // 日線 K 棒太多，照「日線顯示」只取最近一段
+    const dr = parseInt($('dRange').value);
+    if (mode !== 'D' || !dr) return from;
+    const e = new Date(daily[daily.length - 1].date + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - dr + 1);
+    const f = e.toISOString().slice(0, 7); return f > from ? f : from;
+  }
+  document.querySelectorAll('.seg.sm').forEach(sg => sg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    const v = XV[+sg.dataset.x]; if (v.mode === b.dataset.p) return;
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    v.mode = b.dataset.p;
+    if (S) { v.S = compute(S.daily, v.mode, viewFrom(S.daily, v.mode, S_from), S); drawExtra(); report(); }
+  })));
 
   function compute(daily, mode, from, meta) {
     const { maN, maS } = meta;
@@ -473,10 +491,11 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const right = 78, left = 8, top = 22;
     const plotW = W - left - right;
     const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
-    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = 110, H3 = 100, LR = 26;
-    const y1 = top, y2 = y1 + H1 + 8, y3 = y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = y4 + LR * 3 + 4;
+    const mini = !!LW;   // 下方月K／週K 小圖：只畫 K 線和 KD
+    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = mini ? 0 : 110, H3 = 100, LR = 26;
+    const y1 = top, y2 = y1 + H1 + 8, y3 = mini ? y2 : y2 + H2 + 8, y4 = y3 + H3 + 8, yAxis = mini ? y4 : y4 + LR * 3 + 4;
     const H = yAxis + 26;
-    return { W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
+    return { mini, W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
   }
 
   function sizeCanvas(c, W, H) {
@@ -545,6 +564,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     drawPivots(g, yP);
 
     // ===== 成交量 =====
+    if (!L.mini) {
     panelFrame(g, L.y2, L.H2);
     let vmax = 0; for (let i = i0; i <= i1; i++) vmax = Math.max(vmax, all[i].v);
     const yV = v => L.y2 + L.H2 - v / vmax * (L.H2 - 6);
@@ -559,6 +579,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     line(g, i => S.vma20[i], yV, COL.volMa20, 1.4);
     axisLabel(g, fmtVol(vmax), L.y2 + 8); axisLabel(g, '0', L.y2 + L.H2 - 4);
     legend(g, L.y2, [['量(張)', '#6b7280'], ['MA5', COL.volMa5], ['MA20', COL.volMa20]]);
+    }
 
     // ===== KD =====
     panelFrame(g, L.y3, L.H3);
@@ -572,7 +593,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     legend(g, L.y3, [['KD(9)', '#6b7280'], ['K', COL.K], ['D', COL.D]]);
 
     // ===== 燈號 =====
-    const rows = [['趨勢燈號', S.lt.tr], ['動能燈號', S.lt.mo], ['強弱燈號', S.lt.st]];
+    const rows = L.mini ? [] : [['趨勢燈號', S.lt.tr], ['動能燈號', S.lt.mo], ['強弱燈號', S.lt.st]];
     rows.forEach(([name, arr], r) => {
       const y = L.y4 + r * L.LR;
       g.strokeStyle = '#d1d5db'; g.strokeRect(L.left + .5, y + .5, L.plotW, L.LR);
@@ -891,7 +912,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => {
     if ($('period').value === b.dataset.p && S) return;
     document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b));
-    $('period').value = b.dataset.p; $('dRangeL').style.display = b.dataset.p === 'D' ? '' : 'none'; load();
+    $('period').value = b.dataset.p; load();
   }));
   $('sid').addEventListener('change', () => { if (/^[0-9A-Za-z]{4,6} /.test($('sid').value)) load(); });
   $('sid').addEventListener('focus', () => $('sid').select());
