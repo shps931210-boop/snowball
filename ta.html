@@ -82,8 +82,9 @@
   <span class="sep"></span>
   <button type="button" id="undoLn" class="ghost">復原</button>
   <button type="button" id="clearLn" class="ghost">全部清除</button>
+  <button type="button" id="resetPH" class="ghost">欄位高度還原</button>
   <span class="mu" id="toolTip">選一種線，再到大圖上點一下（趨勢線點兩下：起點、終點）。線會跟著這檔股票存起來。</span>
-  <span class="mu" style="margin-left:auto">大圖：滾輪往前拉遠、往後放大，按住左右拖曳移動時間軸，雙擊回到最新</span>
+  <span class="mu" style="margin-left:auto">滾輪往前拉遠、往後放大；左右拖曳移動時間軸；拖曳各欄之間的分隔線可調高度；雙擊回到最新</span>
 </div>
 <div id="wrap">
   <div class="seg sm" id="seg"><button type="button" data-p="M">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D" class="on">日</button><button type="button" data-p="60">60分</button></div>
@@ -553,18 +554,26 @@ if (parent !== window) document.documentElement.classList.add('embed');
   const fmt = (v, d = 2) => v === null || v === undefined || isNaN(v) ? '-' : v.toFixed(d);
   const fmtVol = v => v >= 1e4 ? (v / 1e4).toFixed(1) + '萬' : Math.round(v).toLocaleString();
 
+  const PH_DEF = { H1: 0, H2: 110, H3: 100, HI: 80, HB: 80, HS: 80 }, PHM_DEF = { H1: 0, H3: 100 };
+  let PH = Object.assign({}, PH_DEF), PHm = Object.assign({}, PHM_DEF);
+  try { Object.assign(PH, JSON.parse(localStorage.getItem('ta_ph') || '{}')); Object.assign(PHm, JSON.parse(localStorage.getItem('ta_phm') || '{}')); } catch (e) {}
+  const savePH = () => { try { localStorage.setItem('ta_ph', JSON.stringify(PH)); localStorage.setItem('ta_phm', JSON.stringify(PHm)); } catch (e) {} };
+  const edgeAt = (Lx, y) => Lx && Lx.edges ? Lx.edges.find(([, ey]) => Math.abs(y - ey) <= 5) : null;
   function layout() {
     const W = (LW || $('wrap')).clientWidth;
     const right = 78, left = 8, top = 22;
     const plotW = W - left - right;
     const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
     const mini = !!LW;   // 下方月K／週K 小圖：只畫 K 線和 KD
-    const H1 = Math.max(300, Math.min(460, W * 0.42)), H2 = mini ? 0 : 110, H3 = 100, LR = 26;
-    const HP = mini ? 0 : 80;   // 大圖 KD 下方：三大法人、大戶、散戶
-    const y1 = top, y2 = y1 + H1 + 8, y3 = mini ? y2 : y2 + H2 + 8, yI = y3 + H3 + 8, yB = yI + HP + 8, ySm = yB + HP + 8;
-    const y4 = mini ? y3 + H3 + 8 : ySm + HP + 8, yAxis = mini ? y4 : y4 + LR * 3 + 4;
+    const P = mini ? PHm : PH, LR = 26;   // 各欄高度可以拖曳分隔線調整（存在瀏覽器）
+    const H1 = P.H1 || Math.max(300, Math.min(460, W * 0.42)), H2 = mini ? 0 : P.H2, H3 = P.H3;
+    const HI = mini ? 0 : P.HI, HB = mini ? 0 : P.HB, HS = mini ? 0 : P.HS;   // 大圖 KD 下方：三大法人、大戶、散戶
+    const y1 = top, y2 = y1 + H1 + 8, y3 = mini ? y2 : y2 + H2 + 8, yI = y3 + H3 + 8, yB = yI + HI + 8, ySm = yB + HB + 8;
+    const y4 = mini ? y3 + H3 + 8 : ySm + HS + 8, yAxis = mini ? y4 : y4 + LR * 3 + 4;
     const H = yAxis + 26;
-    return { mini, HP, yI, yB, ySm, W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
+    // 每一欄的下緣（拖曳用）
+    const edges = mini ? [['H1', y1 + H1], ['H3', y3 + H3]] : [['H1', y1 + H1], ['H2', y2 + H2], ['H3', y3 + H3], ['HI', yI + HI], ['HB', yB + HB], ['HS', ySm + HS]];
+    return { mini, edges, HI, HB, HS, yI, yB, ySm, W, H, left, right, top, plotW, barArea, H1, H2, H3, LR, y1, y2, y3, y4, yAxis };
   }
 
   function sizeCanvas(c, W, H) {
@@ -664,24 +673,24 @@ if (parent !== window) document.documentElement.classList.add('embed');
     // ===== 籌碼：三大法人、大戶、散戶 =====
     if (!L.mini) {
       const C = S.chip;
-      const bars = (y, arr, label, unit) => {
-        panelFrame(g, y, L.HP);
+      const bars = (y, hp, arr, label) => {
+        panelFrame(g, y, hp);
         let mx = 0; for (let i = i0; i <= i1; i++) if (arr[i] != null) mx = Math.max(mx, Math.abs(arr[i]));
-        const mid = y + L.HP / 2, yv = v => mid - v / (mx || 1) * (L.HP / 2 - 6);
+        const mid = y + hp / 2, yv = v => mid - v / (mx || 1) * (hp / 2 - 6);
         hline(g, mid, '#cbd5e1');
         const bwid = Math.max(1, bw * 0.75);
         for (let i = i0; i <= i1; i++) { const v = arr[i]; if (v == null || !v) continue; g.fillStyle = v > 0 ? COL.volUp : '#16a34a'; const yy = yv(v); g.fillRect(xOf(i) - bwid / 2, Math.min(yy, mid), bwid, Math.max(1, Math.abs(yy - mid))); }
-        if (mx) { axisLabel(g, '+' + fmtVol(mx), y + 8); axisLabel(g, '-' + fmtVol(mx), y + L.HP - 4); }
+        if (mx) { axisLabel(g, '+' + fmtVol(mx), y + 8); axisLabel(g, '-' + fmtVol(mx), y + hp - 4); }
         legend(g, y, [[label + (mx ? '' : '（這段期間沒有資料）'), '#6b7280']]);
       };
-      bars(L.yI, C.inst, S.mode === '60' ? '三大法人（60 分 K 不提供）' : '三大法人買賣超（張）');
+      bars(L.yI, L.HI, C.inst, S.mode === '60' ? '三大法人（60 分 K 不提供）' : '三大法人買賣超（張）');
       // 大戶持有張數（線）
-      panelFrame(g, L.yB, L.HP);
+      panelFrame(g, L.yB, L.HB);
       { let lo = Infinity, hi = -Infinity; for (let i = i0; i <= i1; i++) { const v = C.big[i]; if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-        if (hi >= lo) { if (hi === lo) { hi += 1; lo -= 1; } const yb = v => L.yB + 18 + (hi - v) / (hi - lo) * (L.HP - 24);
-          line(g, i => C.big[i], yb, '#b45309', 1.6); axisLabel(g, fmtVol(hi), L.yB + 8); axisLabel(g, fmtVol(lo), L.yB + L.HP - 4); }
+        if (hi >= lo) { if (hi === lo) { hi += 1; lo -= 1; } const yb = v => L.yB + 18 + (hi - v) / (hi - lo) * (L.HB - 24);
+          line(g, i => C.big[i], yb, '#b45309', 1.6); axisLabel(g, fmtVol(hi), L.yB + 8); axisLabel(g, fmtVol(lo), L.yB + L.HB - 4); }
         legend(g, L.yB, [[hi >= lo ? '大戶持有張數（千張以上，集保每週）' : '大戶持有張數（這段期間沒有資料）', '#6b7280']]); }
-      bars(L.ySm, C.smallD, '散戶買賣（100 張以下，每週增減張數）');
+      bars(L.ySm, L.HS, C.smallD, '散戶買賣（100 張以下，每週增減張數）');
     }
 
     // ===== 燈號 =====
@@ -919,8 +928,9 @@ if (parent !== window) document.documentElement.classList.add('embed');
     if (x < L.left || x > L.left + L.barArea) return;
     const i = Math.min(S.i1, Math.max(S.i0, S.i0 + Math.floor((x - L.left) / L.bw)));
     const cx = Math.round(L.xOf(i)) + .5;
+    g.strokeStyle = '#2563eb'; g.lineWidth = 1.2; g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(cx, L.y1); g.lineTo(cx, L.yAxis); g.stroke(); g.lineWidth = 1;
     g.strokeStyle = 'rgba(55,65,81,.6)'; g.setLineDash([3, 3]);
-    g.beginPath(); g.moveTo(cx, L.y1); g.lineTo(cx, L.yAxis); g.stroke();
     if (y >= L.y1 && y <= L.y1 + L.H1) {
       g.beginPath(); g.moveTo(L.left, Math.round(y) + .5); g.lineTo(L.left + L.plotW, Math.round(y) + .5); g.stroke();
       const v = L.hi - (y - L.y1) / L.H1 * (L.hi - L.lo);
@@ -928,6 +938,9 @@ if (parent !== window) document.documentElement.classList.add('embed');
       g.fillStyle = '#fff'; g.font = '11px system-ui,sans-serif'; g.fillText(fmt(v), L.left + L.plotW + 6, y + 4);
     }
     g.setLineDash([]);
+    { const t = S.all[i].date.replace(/-/g, '/'); g.font = '11px system-ui,sans-serif';   // 十字線底下標出日期
+      const tw = g.measureText(t).width + 10, bx = Math.min(Math.max(cx - tw / 2, L.left), L.left + L.plotW - tw);
+      g.fillStyle = '#2563eb'; g.fillRect(bx, L.yAxis + 2, tw, 18); g.fillRect(bx, L.y1 + 1, tw, 18); g.fillStyle = '#fff'; g.fillText(t, bx + 5, L.yAxis + 15); g.fillText(t, bx + 5, L.y1 + 14); }
     drawStage(i);
     showInfo(i);
   }
@@ -980,6 +993,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   }
   document.querySelectorAll('#tools button[data-t]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.t)));
   $('undoLn').addEventListener('click', () => { if (!S) return; const a = getLines(); a.pop(); setLines(a); pend = null; draw(); });
+  $('resetPH').addEventListener('click', () => { PH = Object.assign({}, PH_DEF); PHm = Object.assign({}, PHM_DEF); savePH(); draw(); drawExtra(); report(); });
   $('clearLn').addEventListener('click', () => { if (!S) return; setLines([]); pend = null; draw(); });
   // ---------- 大圖縮放、拖曳：滾輪往前＝拉遠（看更多K棒），往後＝放大；按住左右拖＝移動時間軸 ----------
   let raf = 0, drag = null, dragged = false;
@@ -999,11 +1013,17 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const nw = Math.round(Math.max(20, w * k)), anchor = S.i0 + f * w;
     setWin(anchor - f * nw, anchor - f * nw + nw - 1);
   }, { passive: false });
+  let rsz = null;   // 拖曳欄位分隔線調整高度
   over.addEventListener('pointerdown', e => {
-    if (!S || !L || tool || e.button > 0) return;
+    if (!S || !L || e.button > 0) return;
+    const y = e.clientY - over.getBoundingClientRect().top, ed = edgeAt(L, y);
+    if (ed) { rsz = { k: ed[0], y: e.clientY, h: ed[0] === 'H1' ? (PH.H1 || L.H1) : PH[ed[0]], id: e.pointerId }; dragged = true; try { over.setPointerCapture(e.pointerId); } catch (er) {} e.preventDefault(); return; }
+    if (tool) return;
     drag = { x: e.clientX, i0: S.i0, i1: S.i1, id: e.pointerId }; dragged = false;
   });
   over.addEventListener('pointermove', e => {
+    if (rsz) { PH[rsz.k] = Math.round(Math.max(rsz.k === 'H1' ? 150 : 40, Math.min(900, rsz.h + e.clientY - rsz.y))); redraw(); return; }
+    if (S && L && !drag) { const y = e.clientY - over.getBoundingClientRect().top; over.style.cursor = edgeAt(L, y) ? 'row-resize' : ''; }
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
     if (!dragged && Math.abs(dx) < 4) return;
@@ -1011,7 +1031,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     const shift = Math.round(-dx / L.bw);
     setWin(drag.i0 + shift, drag.i1 + shift);
   });
-  const endDrag = () => { if (drag) { drag = null; over.classList.remove('grab'); } };
+  const endDrag = () => { if (rsz) { rsz = null; savePH(); report(); } if (drag) { drag = null; over.classList.remove('grab'); } };
   over.addEventListener('pointerup', endDrag); over.addEventListener('pointercancel', endDrag);
   // 下方小圖也一樣：滾輪縮放、拖曳移動、雙擊回到最新
   XV.forEach(v => {
@@ -1024,7 +1044,13 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const f = Math.min(1, Math.max(0, (x - v.L.left) / v.L.barArea)), nw = Math.round(Math.max(20, w * (e.deltaY < 0 ? 1.15 : 1 / 1.15))), an = V.i0 + f * w;
       win(an - f * nw, an - f * nw + nw - 1);
     }, { passive: false });
-    cv.addEventListener('pointerdown', e => { if (v.S && v.L && e.button < 1) dg = { x: e.clientX, i0: v.S.i0, i1: v.S.i1, id: e.pointerId, on: false }; });
+    let rz = null;
+    cv.addEventListener('pointerdown', e => {
+      if (!v.S || !v.L || e.button > 0) return;
+      const ed = edgeAt(v.L, e.clientY - cv.getBoundingClientRect().top);
+      if (ed) { rz = { k: ed[0], y: e.clientY, h: ed[0] === 'H1' ? (PHm.H1 || v.L.H1) : PHm[ed[0]] }; try { cv.setPointerCapture(e.pointerId); } catch (er) {} e.preventDefault(); return; }
+      dg = { x: e.clientX, i0: v.S.i0, i1: v.S.i1, id: e.pointerId, on: false };
+    });
     const stageAt = e => {   // 滑鼠移到哪根 K 棒，下面的三階段圖就跟著標到哪
       if (!v.S || !v.L) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
       if (x < v.L.left || x > v.L.left + v.L.barArea) return;
@@ -1040,18 +1066,20 @@ if (parent !== window) document.documentElement.classList.add('embed');
       g.beginPath(); g.moveTo(x, Lv.y1); g.lineTo(x, Lv.yAxis); g.stroke(); g.setLineDash([]);
       const t = v.S.all[i].date.replace(/-/g, '/'); g.font = '11px system-ui,sans-serif';
       const tw = g.measureText(t).width + 10, bx = Math.min(Math.max(x - tw / 2, Lv.left), Lv.left + Lv.plotW - tw);
-      g.fillStyle = '#2563eb'; g.fillRect(bx, Lv.yAxis + 2, tw, 18); g.fillStyle = '#fff'; g.fillText(t, bx + 5, Lv.yAxis + 15);
+      g.fillStyle = '#2563eb'; g.fillRect(bx, Lv.yAxis + 2, tw, 18); g.fillRect(bx, Lv.y1 + 1, tw, 18); g.fillStyle = '#fff'; g.fillText(t, bx + 5, Lv.yAxis + 15); g.fillText(t, bx + 5, Lv.y1 + 14);
     };
     cv.addEventListener('mouseleave', () => { if (!v.S) return; v.hi = null; if (v.L) mark(null); const keep = S; S = v.S; drawStage(S.i1, v.stage); S = keep; });
     cv.addEventListener('click', stageAt);
     cv.addEventListener('pointermove', e => {
+      if (rz) { PHm[rz.k] = Math.round(Math.max(rz.k === 'H1' ? 150 : 40, Math.min(900, rz.h + e.clientY - rz.y))); redrawX(); return; }
+      if (v.L && !dg) cv.style.cursor = edgeAt(v.L, e.clientY - cv.getBoundingClientRect().top) ? 'row-resize' : '';
       if (!dg || !dg.on) stageAt(e);
       if (!dg || e.pointerId !== dg.id) return; const dx = e.clientX - dg.x;
       if (!dg.on && Math.abs(dx) < 4) return;
       if (!dg.on) { dg.on = true; try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
       const sh = Math.round(-dx / v.L.bw); win(dg.i0 + sh, dg.i1 + sh);
     });
-    const end = () => { dg = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    const end = () => { if (rz) { rz = null; savePH(); report(); } dg = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     cv.addEventListener('dblclick', () => { if (v.S) { const n = v.S.all.length; win(n - (v.S.i1 - v.S.i0 + 1), n - 1); } });
   });
   over.addEventListener('dblclick', () => { if (S && !tool) { const n = S.all.length; setWin(n - (S.i1 - S.i0 + 1), n - 1); } });   // 雙擊回到最新
