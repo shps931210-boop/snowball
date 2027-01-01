@@ -49,7 +49,7 @@ jobs:
       - name: 全市場選股（首頁排行、族群總分）
         env:
           TZ: Asia/Taipei
-          SCREEN_MAX_SEC: ${{ (github.event_name == 'push' && '300') || '600' }}
+          SCREEN_MAX_SEC: "600"
         run: python scripts/screen.py || echo "選股失敗，不影響族群資料"
       - name: 保存行情
         if: always()

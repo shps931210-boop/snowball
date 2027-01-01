@@ -197,7 +197,7 @@ class _TP(HTMLParser):
             self.cell += d
 
 
-MOPS = ["https://mopsov.twse.com.tw/mops/web/ajax_t163sb04", "https://mops.twse.com.tw/mops/web/ajax_t163sb04"]
+MOPS = ["https://mopsov.twse.com.tw/mops/web/ajax_t163sb04"]  # 新版 mops.twse.com.tw 是前端程式，抓不到表格
 mops_ok: list[str] = []
 
 
@@ -232,7 +232,7 @@ def mops_eps(mk: str, y: int, s: int):
                     v = G.num(r[ie])
                     if v is not None:
                         out[r[ic].strip()] = v
-        if out or "查無" in html or "無應編製" in html or "不存在" in html:
+        if out or "查無" in html or "查詢無資料" in html or "無應編製" in html or "不存在" in html:
             if u not in mops_ok:
                 mops_ok.insert(0, u)
             return out
