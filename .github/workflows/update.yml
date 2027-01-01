@@ -1,12 +1,12 @@
-# 每個交易日盤後自動抓 FinMind 資料，更新 data/ 資料夾，網站（GitHub Pages）就會顯示最新數字。
+# 每個交易日盤後自動抓資料（證交所、櫃買中心、FinMind），更新 data/ 資料夾，網站（GitHub Pages）就會顯示最新數字。
+# 平常由「準時觸發」（trigger.yml）在台灣時間 15:00、17:45、21:45 啟動；下面的排程只是備用（GitHub 排程常晚好幾小時）。
 # 也可以到 Actions 頁面 → 盤後更新 → Run workflow 手動更新。
 # 選用：Settings → Secrets and variables → Actions 新增 FINMIND_TOKEN，可提高抓取額度。
 name: 盤後更新
 
 on:
   schedule:                  # 時間是 UTC，換算成台灣時間
-    - cron: "45 6 * * 1-5"   # 14:45 收盤價
-    - cron: "20 9 * * 1-5"   # 17:20 補上法人買賣超
+    - cron: "20 9 * * 1-5"   # 17:20 備用（準時觸發沒跑時）
     - cron: "0 1 * * *"      # 每天 09:00 補月營收、財報（含週末）
   workflow_dispatch:
     inputs:

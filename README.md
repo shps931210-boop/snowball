@@ -7,7 +7,8 @@
 - **投資組合**：記錄買賣，算平均成本、手續費、證交稅、損益、資產配置
 
 ## 資料怎麼更新
-`.github/workflows/update.yml` 每個交易日盤後執行 `scripts/fetch.py`，從 FinMind 抓 `scripts/universe.txt` 裡的股票，寫進 `data/`。
+`.github/workflows/trigger.yml`（準時觸發）在每個交易日台灣時間 15:00（收盤行情）、17:45（三大法人）、21:45（融資融券）啟動 `update.yml` 和 `groups.yml`。GitHub 內建排程常晚 6～8 小時，所以改由它準時啟動。
+`update.yml` 執行 `scripts/fetch.py`：每日開高低收、成交量、三大法人向證交所／櫃買一次抓全部股票；新股票補歷史、月營收、財報、本益比河流、資券、新聞、股利才用 FinMind（有新資料才抓，免費額度夠用），寫進 `data/`。
 - 要追蹤新股票：在網站「個股研究」頁最下面的「自己新增追蹤股票」輸入代號（第一次要設定 GitHub 金鑰，步驟寫在頁面上），或直接在 `scripts/universe.txt` 加一行代號
 - 選用：Settings → Secrets and variables → Actions 新增 `FINMIND_TOKEN`，抓取額度較高
 - 「推估」是用近四季 EPS 與近 12 個月營收成長率外推，不是法人預估

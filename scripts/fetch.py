@@ -1,4 +1,9 @@
-"""每天盤後由 GitHub Actions 執行：從 FinMind 抓追蹤清單的資料，寫成網站讀的 JSON。
+"""每天盤後由 GitHub Actions 執行：抓追蹤清單的資料，寫成網站讀的 JSON。
+
+每日資料（開高低收、成交量、三大法人）向證交所、櫃買中心一次抓全部股票（每天 2～4 次請求），
+不再每檔各打一次 FinMind，免費額度才夠用。FinMind 只用在：新加入的股票第一次補歷史、
+月營收／財報（有新一期才抓）、本益比河流（每週）、資券、新聞、股利。
+FinMind 額度用完時，沒抓到的項目保留舊資料，下一次執行會自動補。
 
 輸出
   data/index.json      追蹤清單（代號、名稱、產業）與更新時間
@@ -87,6 +92,116 @@ def get(dataset: str, data_id: str | None = None, start: date | None = None) -> 
     return js.get("data") or []
 
 
+# ---------- 證交所／櫃買：一次抓全部股票的每日資料（解析工具沿用 groups.py） ----------
+import groups as G  # noqa: E402  （同一個資料夾）
+
+FULL_GAP = 14  # 超過幾天沒更新，就改用 FinMind 整段重抓
+
+
+def tw_bulk(d: date):
+    """上市：{代號: [開, 高, 低, 收, 成交量(張)]}；None＝當天沒資料（沒開盤或還沒公布）"""
+    js = G.fetch(f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d:%Y%m%d}&type=ALLBUT0999&response=json")
+    for fields, data in G.tables(js):
+        ic, icl, iq = G.col(fields, "證券代號"), G.col(fields, "收盤價"), G.col(fields, "成交股數")
+        if None in (ic, icl, iq):
+            continue
+        io, ih, il = G.col(fields, "開盤價"), G.col(fields, "最高價"), G.col(fields, "最低價")
+        out = {}
+        for r in data:
+            cl = G.num(r[icl])
+            if not cl:
+                continue
+            o, h, l = (G.num(r[i]) if i is not None else None for i in (io, ih, il))
+            out[str(r[ic]).strip()] = [o or cl, h or cl, l or cl, cl, round((G.num(r[iq]) or 0) / 1000)]
+        if len(out) > 100:
+            return out
+    return None
+
+
+def otc_bulk(d: date):
+    """上櫃：格式同 tw_bulk"""
+    for u in G.OTC_URLS:
+        try:
+            js = G.fetch(u.format(ad=f"{d:%Y/%m/%d}", roc=G.roc(d)))
+        except Exception:
+            continue
+        for fields, data in G.tables(js):
+            if not data or not isinstance(data[0], list):
+                continue
+            if fields:
+                ic, icl, iq = G.col(fields, "代號"), G.col(fields, "收盤"), G.col(fields, "成交股數")
+                io, ih, il = G.col(fields, "開盤"), G.col(fields, "最高"), G.col(fields, "最低")
+            else:  # 舊格式：代號,名稱,收盤,漲跌,開盤,最高,最低,均價,成交股數,...
+                ic, icl, io, ih, il, iq = 0, 2, 4, 5, 6, 8
+            if None in (ic, icl, iq):
+                continue
+            out = {}
+            for r in data:
+                if len(r) <= max(i for i in (ic, icl, io, ih, il, iq) if i is not None):
+                    continue
+                cl = G.num(r[icl])
+                if not cl:
+                    continue
+                o, h, l = (G.num(r[i]) if i is not None else None for i in (io, ih, il))
+                out[str(r[ic]).strip()] = [o or cl, h or cl, l or cl, cl, round((G.num(r[iq]) or 0) / 1000)]
+            if len(out) > 50:
+                return out
+    return None
+
+
+class _Shares(dict):
+    """給 groups.inst_latest 用：把「股數 × 收盤價 ÷ 1e6」變成原本的股數"""
+    def get(self, k, default=None):
+        return 1e6
+
+
+def load_bulk(olds: dict[str, dict]) -> dict:
+    """抓還沒更新到的交易日：{"px": {日期: {代號: [...]}}, "inst": {日期: {代號: [外資, 投信, 自營, 合計](張)}}}"""
+    bulk = {"px": {}, "inst": {}}
+    recent = lambda ds: [x for x in ds if x and (TODAY - date.fromisoformat(x)).days <= FULL_GAP]
+    px_last = recent([((o.get("price") or {}).get("d") or [None])[-1] for o in olds.values()])
+    in_last = recent([((o.get("instD") or {}).get("d") or [None])[-1] for o in olds.values()])
+    if not px_last:
+        return bulk
+    start = min(px_last)
+    days = [TODAY - timedelta(days=k) for k in range(FULL_GAP + 1)]
+    days = sorted(d for d in days if d.weekday() < 5 and d.isoformat() > start)
+    if days and days[-1] == TODAY and datetime.now(TW).hour < 14:
+        days.pop()
+    for d in days:
+        ds = d.isoformat()
+        try:
+            tw = tw_bulk(d)
+        except Exception as e:
+            print(f"{ds} 上市行情抓取失敗：{e}")
+            continue
+        if tw is None:
+            continue  # 假日，或今天還沒公布
+        otc = None
+        try:
+            otc = otc_bulk(d)
+        except Exception as e:
+            print(f"{ds} 上櫃行情抓取失敗：{e}")
+        bulk["px"][ds] = {**(otc or {}), **tw}
+        bulk.setdefault("mk", {})[ds] = {"tw": True, "otc": bool(otc)}
+    istart = min(in_last) if in_last else start
+    for ds in sorted(bulk["px"]):
+        if ds <= istart:
+            continue
+        got = G.inst_latest(date.fromisoformat(ds), _Shares())
+        if len(got) < 100:
+            break  # 法人資料還沒公布（約 16:30 後），後面的日子也不用試
+        bulk["inst"][ds] = {c: [round(x / 1000) for x in v] for c, v in got.items()}
+    print("證交所／櫃買每日資料：行情", {d: len(v) for d, v in bulk["px"].items()}, "法人", {d: len(v) for d, v in bulk["inst"].items()})
+    return bulk
+
+
+def stale(s: dict, key: str, days: int) -> bool:
+    """上一次抓 key 是不是已經超過 days 天"""
+    at = s.get(key)
+    return not at or (TODAY - date.fromisoformat(at)).days >= days
+
+
 def years_ago(n: float) -> date:
     return TODAY - timedelta(days=int(365.25 * n))
 
@@ -104,7 +219,7 @@ def load_codes() -> list[str]:
     return codes
 
 
-def fetch_stock(code: str, info: dict, old: dict) -> dict:
+def fetch_stock(code: str, info: dict, old: dict, bulk: dict) -> dict:
     s = dict(old)
     s.update({"code": code, "name": info.get("name") or old.get("name") or code,
               "ind": info.get("ind") or old.get("ind") or "", "etf": code.startswith("00")})
@@ -116,8 +231,26 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
         except Exception as e:  # 單項失敗：保留舊資料
             errors.append(f"{name}: {e}")
 
+    def recent(key):
+        d = ((s.get(key) or {}).get("d") or [None])[-1]
+        return bool(d) and (TODAY - date.fromisoformat(d)).days <= FULL_GAP
+
     # 股價（六年：月 K 看五年且 MA12 從第一根就有；含開高低收）
+    # 平常用證交所／櫃買的每日行情接在後面；新股票或太久沒更新才用 FinMind 整段抓
     def prices():
+        if recent("price"):
+            P = s["price"]
+            for ds in sorted(bulk["px"]):
+                x = bulk["px"][ds].get(code)
+                if x and ds > P["d"][-1]:
+                    for k, v in zip(("d", "o", "h", "l", "c", "v"), [ds, *x]):
+                        P[k].append(v)
+            cut = years_ago(6.1).isoformat()
+            n = sum(1 for d in P["d"] if d < cut)
+            if n:
+                for k in P:
+                    del P[k][:n]
+            return
         rows = get("TaiwanStockPrice", code, years_ago(6.1))
         rows = [r for r in rows if r.get("close")]
         if len(rows) < 30:
@@ -130,6 +263,19 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
 
     # 法人買賣超（張）：inst 是近 10 個交易日表格，instD 是兩年逐日序列（畫在日 K 下方）
     def inst():
+        if recent("instD"):
+            I = s["instD"]
+            for ds in sorted(bulk["inst"]):
+                if ds > I["d"][-1] and code in bulk["px"].get(ds, {}):  # 當天有交易才記（沒出現在法人表＝0）
+                    f, t, de, _ = bulk["inst"][ds].get(code) or (0, 0, 0, 0)
+                    I["d"].append(ds); I["f"].append(f); I["t"].append(t); I["de"].append(de)
+            cut = years_ago(2.05).isoformat()
+            n = sum(1 for d in I["d"] if d < cut)
+            if n:
+                for k in I:
+                    del I[k][:n]
+            s["inst"] = [{"d": I["d"][j], "f": I["f"][j], "t": I["t"][j], "de": I["de"][j]} for j in range(max(0, len(I["d"]) - 10), len(I["d"]))]
+            return
         rows = get("TaiwanStockInstitutionalInvestorsBuySell", code, years_ago(2.05))
         by = defaultdict(lambda: {"f": 0, "t": 0, "de": 0})
         for r in rows:
@@ -146,6 +292,14 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
     if not s["etf"]:
         # 本益比、殖利率、淨值比（五年，算出本益比河流）
         def per():
+            p, P = s.get("per") or {}, s.get("price") or {}
+            if p.get("base") and not stale(s, "perAt", 7) and P.get("c"):
+                # 一週內抓過：本益比、淨值比、殖利率照股價變動換算到最新收盤（EPS、淨值、股利不變）
+                pe0, pb0, y0, px0 = p["base"]
+                k = P["c"][-1] / px0
+                p.update({"date": P["d"][-1], "pe": r2(pe0 * k) if pe0 else pe0, "pb": r2(pb0 * k) if pb0 else pb0,
+                          "yield": r2(y0 / k) if y0 else y0})
+                return
             rows = [r for r in get("TaiwanStockPER", code, years_ago(5)) if r.get("PER")]
             if not rows:
                 raise RuntimeError("沒有本益比資料")
@@ -154,11 +308,21 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
             q = lambda p: pes[min(len(pes) - 1, int(len(pes) * p))]
             s["per"] = {"date": last["date"], "pe": r2(last["PER"]), "pb": r2(last["PBR"]), "yield": r2(last["dividend_yield"]),
                         "peAvg": r2(sum(pes) / len(pes), 1), "peLo": r2(q(0.2), 1), "peHi": r2(q(0.8), 1), "years": r2(len(rows) / 245, 1)}
+            px = dict(zip(P.get("d") or [], P.get("c") or [])).get(last["date"])
+            if px:
+                s["per"]["base"] = [last["PER"], last["PBR"], last["dividend_yield"], px]
+            s["perAt"] = TODAY.isoformat()
         step("本益比", per)
 
         # 月營收（四年，單位：億元；要有完整三個年度）
         def rev():
+            # 上個月的營收有了就不用再抓；還沒有的話，每月 1～15 日每天看一次，之後每週看一次
+            last = (s.get("rev") or [[""]])[-1][0]
+            pm = (TODAY.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+            if last >= pm or not stale(s, "revAt", 1 if TODAY.day <= 15 else 7):
+                return
             rows = get("TaiwanStockMonthRevenue", code, years_ago(4.2))
+            s["revAt"] = TODAY.isoformat()
             m = {f"{r['revenue_year']}-{int(r['revenue_month']):02d}": r["revenue"] for r in rows if r.get("revenue")}
             if not m:
                 raise RuntimeError("沒有月營收資料")
@@ -167,7 +331,15 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
 
         # 每季 EPS（五年）
         def eps():
+            # 下一季財報最快在季末後約一個月才會出來，之前不用抓；之後每 3 天看一次
+            last = (s.get("eps") or [[""]])[-1][0]
+            if last and s.get("fin"):
+                y, m = int(last[:4]), int(last[5:7]) + 3
+                nxt = date(y + (m > 12), (m - 1) % 12 + 1, 28)
+                if TODAY < nxt + timedelta(days=30) or not stale(s, "epsAt", 3):
+                    return
             rows = get("TaiwanStockFinancialStatements", code, years_ago(5.3))
+            s["epsAt"] = TODAY.isoformat()
             q = {r["date"][:7]: r["value"] for r in rows if r.get("type") == "EPS"}
             if not q:
                 raise RuntimeError("沒有 EPS 資料")
@@ -228,6 +400,11 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
 
     # 融資融券餘額（張，一年）
     def margin():
+        # 資券餘額晚上才公布：已經有最新交易日的就不抓；20 點前只補落後超過一天的
+        last = ((s.get("mg") or {}).get("d") or [""])[-1]
+        pxd = ((s.get("price") or {}).get("d") or [""])[-1]
+        if last and (last >= pxd or (datetime.now(TW).hour < 20 and sum(1 for d in (s.get("price") or {}).get("d", []) if d > last) <= 1)):
+            return
         rows = get("TaiwanStockMarginPurchaseShortSale", code, years_ago(1.05))
         rows = [r for r in rows if r.get("MarginPurchaseTodayBalance") is not None]
         if not rows:
@@ -236,20 +413,21 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
                    "sb": [r.get("ShortSaleTodayBalance") or 0 for r in rows]}
     step("資券", margin)
 
-    # 新聞（近 3 天，FinMind 每次只給一天；同一天已抓過就不重抓）
+    # 新聞（近 3 天，FinMind 每次只給一天）：每天 14 點後抓一次當天的，和之前抓到的合併
     def news():
-        if s.get("newsAt") == TODAY.isoformat():
+        if s.get("newsAt") == TODAY.isoformat() or datetime.now(TW).hour < 14:
             return
+        cut = (TODAY - timedelta(days=3)).isoformat()
+        old_items = [x for x in s.get("news") or [] if x.get("d", "") >= cut]
+        days = [TODAY] if old_items else [TODAY - timedelta(days=k) for k in range(3)]
         items, seen = [], set()
-        for k in range(3):
-            d = TODAY - timedelta(days=k)
+        for d in days:
             for r in get("TaiwanStockNews", code, d):
                 t = (r.get("title") or "").strip()
                 if t and t not in seen:
                     seen.add(t)
                     items.append({"d": (r.get("date") or "")[:16], "t": t, "src": r.get("source") or "", "u": r.get("link") or ""})
-            if len(items) >= 15:
-                break
+        items += [x for x in old_items if x["t"] not in seen]
         s["news"] = sorted(items, key=lambda x: x["d"], reverse=True)[:30]
         s["newsAt"] = TODAY.isoformat()
     step("新聞", news)
@@ -276,6 +454,8 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
 
     if s["etf"]:
         def div():
+            if "etfDiv" in s and not stale(s, "etfDivAt", 7):
+                return
             # 以「除息交易日」判斷是否在近一年內，同一個除息日只算一次（FinMind 同一次配息可能有多筆公告）
             cut = years_ago(1).isoformat()
             by_ex = {}
@@ -285,6 +465,7 @@ def fetch_stock(code: str, info: dict, old: dict) -> dict:
                 if cash > 0 and ex and cut <= ex <= TODAY.isoformat():
                     by_ex[ex] = cash
             s["etfDiv"] = r2(sum(by_ex.values()), 3)
+            s["etfDivAt"] = TODAY.isoformat()
         step("配息", div)
 
     s["errors"] = errors
@@ -409,11 +590,20 @@ def main() -> int:
     except Exception as e:
         print("集保查詢頁連線失敗：", e)
 
+    olds = {}
+    for code in codes:
+        path = OUT / "s" / f"{code}.json"
+        olds[code] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    bulk = {"px": {}, "inst": {}}
+    try:
+        bulk = load_bulk(olds)
+    except Exception as e:
+        print("證交所／櫃買每日資料抓取失敗，改用 FinMind：", e)
+
     listing, ok, bad = [], 0, []
     for code in codes:
         path = OUT / "s" / f"{code}.json"
-        old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        s = fetch_stock(code, info.get(code, {}), old)
+        s = fetch_stock(code, info.get(code, {}), olds[code], bulk)
         if code in basic:
             s["basic"] = basic[code]
         try:
@@ -435,7 +625,7 @@ def main() -> int:
             pass
         prev.update({x["code"]: x for x in listing})
         listing = [prev[c] for c in all_codes if c in prev]
-    idx = {"updated": datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "source": "FinMind", "stocks": listing,
+    idx = {"updated": datetime.now(TW).strftime("%Y-%m-%d %H:%M"), "source": "證交所、櫃買中心、FinMind", "stocks": listing,
            "calls": calls, "problems": bad[:50]}
     (OUT / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"完成：{ok}/{len(codes)} 檔，呼叫 FinMind {calls} 次、集保 {tdcc.calls if tdcc else 0} 次，問題 {len(bad)} 筆")

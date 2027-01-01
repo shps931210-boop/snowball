@@ -1,0 +1,32 @@
+# 準時觸發盤後更新：GitHub 的排程常晚 6～8 小時，所以這裡把時間排早、排多次，
+# 由 scripts/trigger.py 等到台灣時間 15:00、17:45、21:45 再啟動「盤後更新」和「族群更新」。
+# 同一個時段只會啟動一次；也可以到 Actions 頁面 → 準時觸發 → Run workflow 手動補跑。
+name: 準時觸發
+
+on:
+  schedule:                  # 時間是 UTC；刻意提早，GitHub 晚多久都能接上
+    - cron: "30 22 * * 0-4"  # 台灣 06:30（週一到週五）
+    - cron: "30 1 * * 1-5"   # 09:30
+    - cron: "30 4 * * 1-5"   # 12:30
+    - cron: "30 7 * * 1-5"   # 15:30
+    - cron: "30 10 * * 1-5"  # 18:30
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: 等到收盤後啟動更新
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TZ: Asia/Taipei
+        run: python3 scripts/trigger.py
