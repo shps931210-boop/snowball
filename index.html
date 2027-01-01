@@ -179,6 +179,9 @@ svg text{font-size:12px}
 .tgt{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px}
 .tgt input{width:9em}
 .addbox[hidden],[hidden]{display:none!important}
+.scbox{margin-bottom:16px}.scbh{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.scbh b{font-size:18px}.scbh small{color:var(--mut)}
+.scbg{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px 16px;margin-top:14px}.scbg div{font-size:12px;color:var(--mut)}.scbg b{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:17px;color:var(--ink)}.scbg b.up{color:var(--up)}.scbg b.dn{color:var(--dn)}
+.scbf{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:13px;color:var(--mut)}
 .addbox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 #trackSetup summary{cursor:pointer;min-height:28px;list-style-position:inside}
 #trackSetup h4{margin:18px 0 4px;font-size:15px}
@@ -668,14 +671,14 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 <div id="loadErr" class="err" hidden></div>
 
 <section data-v="home" id="home">
-<div class="hsec"><h2>每月焦點</h2><span>追蹤贏勢股 TOP 5・大盤本益比位階</span></div>
+<div class="hsec"><h2>每月焦點</h2><span>全市場贏勢股 TOP 5・大盤本益比位階</span></div>
 <div class="hfocus">
-<div class="panel htop"><div class="htoph"><h3>追蹤贏勢股 TOP 5</h3><span class="hbadge">依總分</span><span class="hpill" id="hDate"></span><span class="hpill">同分並列</span></div>
+<div class="panel htop"><div class="htoph"><h3>全市場贏勢股 TOP 5</h3><span class="hbadge">依總分</span><span class="hpill" id="hDate"></span><span class="hpill">同分並列</span></div>
 <div class="hcards" id="hTop"><p class="note">讀取中…</p></div>
 <p class="note" id="hTopNote" style="margin:12px 0 0"></p></div>
 <div class="panel gwrap hgauge" id="hGauge"></div>
 </div>
-<div class="hsec"><h2>選股排行</h2><span>每交易日盤後更新・範圍是目前追蹤的股票</span></div>
+<div class="hsec"><h2>選股排行</h2><span id="hScope">每交易日盤後更新</span></div>
 <div class="hranks" id="hRanks"></div>
 </section>
 <section data-v="stock">
@@ -687,6 +690,7 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 </div>
 <div class="chips" id="watch"></div>
 <div id="addBox" class="banner addbox" hidden></div>
+<div id="scOut"></div>
 <div class="hero"><h2 id="sName"></h2><div class="px"><div class="big num" id="sPx"></div><div class="num" id="sChg"></div></div></div>
 <p class="note" id="sDate"></p>
 <div class="stats" id="fund"></div>

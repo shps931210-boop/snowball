@@ -630,6 +630,9 @@ def main() -> int:
 
     close = {c: x[3] for c, x in lq.items()}
     INST = inst_latest(date.fromisoformat(ld), close)
+    if INST:  # 存進快取，選股（screen.py）算近 10 日法人用
+        lrec["inst"] = INST
+        (RAW / f"{ld}.json").write_text(json.dumps(lrec, separators=(",", ":")), encoding="utf-8")
     MG = margin_latest(date.fromisoformat(ld))
 
     mk = load_json(OUT / "market.json", {})

@@ -15,7 +15,7 @@ on:
         default: "1500"
   push:
     branches: [main]
-    paths: ["scripts/groups.py", ".github/workflows/groups.yml"]
+    paths: ["scripts/groups.py", "scripts/screen.py", ".github/workflows/groups.yml"]
 
 permissions:
   contents: write
@@ -46,6 +46,11 @@ jobs:
           TZ: Asia/Taipei
           GROUPS_MAX_SEC: ${{ github.event.inputs.max_sec || (github.event_name == 'push' && '120') || '1500' }}
         run: python scripts/groups.py
+      - name: 全市場選股（首頁排行、族群總分）
+        env:
+          TZ: Asia/Taipei
+          SCREEN_MAX_SEC: ${{ (github.event_name == 'push' && '300') || '600' }}
+        run: python scripts/screen.py || echo "選股失敗，不影響族群資料"
       - name: 保存行情
         if: always()
         uses: actions/cache/save@v4
@@ -57,6 +62,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/groups.json data/g
+          [ -f data/screen.json ] && git add data/screen.json
           if git diff --cached --quiet; then echo "資料沒有變化"; exit 0; fi
           git commit -q -m "更新族群資料 $(date +'%Y-%m-%d %H:%M')"
           for i in 1 2 3; do git pull -q --rebase -X theirs origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null; sleep 5; done
