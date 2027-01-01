@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main          # 排隊等比較久時也從最新的資料開始
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -53,5 +55,6 @@ jobs:
           git add data
           if git diff --cached --quiet; then echo "資料沒有變化"; exit 0; fi
           git commit -q -m "更新資料 $(date +'%Y-%m-%d %H:%M')"
-          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          # 別的執行剛好也存了資料時，以這次抓到的為準（-X theirs＝重放的這次 commit）
+          for i in 1 2 3; do git pull -q --rebase -X theirs origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null; sleep 5; done
           exit 1
