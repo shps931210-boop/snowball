@@ -20,9 +20,11 @@ async function loadIndex(){
  }catch(e){$('srcNote').textContent='';$('loadErr').hidden=false;$('loadErr').textContent='資料還沒準備好：第一次自動更新大約需要 5 分鐘，請稍後重新整理。'}
  idxDone();
 }
+// 頁面開著時資料更新了（例如手機切回來）：重新載入，才不會一直顯示舊價格
+document.addEventListener('visibilitychange',async()=>{if(document.hidden||!INDEX)return;try{const r=await fetch('data/index.json?'+Date.now());if(r.ok&&(await r.json()).updated!==INDEX.updated)location.reload()}catch(e){}});
 async function getStock(code){
  if(CACHE[code])return CACHE[code];
- try{const r=await fetch('data/s/'+encodeURIComponent(code)+'.json');if(!r.ok)return null;const s=await r.json();CACHE[code]=s;return s}catch(e){return null}
+ try{await idxReady;const r=await fetch('data/s/'+encodeURIComponent(code)+'.json?v='+encodeURIComponent(INDEX?.updated||Date.now()));if(!r.ok)return null;const s=await r.json();CACHE[code]=s;return s}catch(e){return null}
 }
 const findCode=q=>{q=String(q||'').trim();if(!q)return null;if(nameMap()[q])return q;const r=INDEX.stocks.find(s=>s.name.includes(q));return r?r.code:q};
 const notFound=code=>`<div class="panel addbox"><span>${esc(code)} 還沒在追蹤清單裡（目前追蹤 ${INDEX.stocks.length} 檔）。</span><button class="pri" data-add="${esc(code)}">加入追蹤，幫我抓資料</button></div>`;
