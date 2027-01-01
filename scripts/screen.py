@@ -399,6 +399,7 @@ def main() -> int:
         cl = s["c"]
         last = cl[-1]
         F = {}
+        raw = 0.0  # 同分時排序用：各項不設上下限的連續值
         # 本益比位置：目前本益比 vs 近五年每月底本益比（不到兩年就用每天的）
         pe = s["pe"][-1]
         e = E.get(c)
@@ -411,24 +412,28 @@ def main() -> int:
             avg = sum(hist) / len(hist)
             rel = pe / avg - 1
             F["pe"] = step(-rel, .2, .07, -.1, -.25)
+            raw += -rel * 10 * 1.2
             sd = (sum((x - avg) ** 2 for x in hist) / len(hist)) ** .5
             z = (pe - avg) / sd if sd > 0 else None
         # 成長動能
         rv = REV.get(c)
         if rv:
             _, ym, cy, _ = rv
+            raw += clamp(ym / 15 + cy / 10, -6, 6) * 1.2
             F["gr"] = (1 if ym > 15 else .5 if ym > 0 else -.5 if ym > -10 else -1) + (1 if cy > 10 else .5 if cy > 2 else -.5 if cy > -3 else -1)
         # 技術面
         m20, m60, r = sma(cl, 20), sma(cl, 60), rsi(cl)
         k, d = kd(cl, s["h"], s["l"])
         t = (.5 if last > m20 else -.5) + (.5 if last > m60 else -.5) + (.5 if m20 > m60 else -.5) + (-.5 if r > 75 else .5 if r < 25 else 0) + (.25 if k > d else -.25)
         F["ta"] = clamp(t, -2, 2)
+        raw += t
         # 法人籌碼（金額）
         if len(inst_days) >= 3:
             tot = sum(x[c][3] for x in inst_days if c in x)
             vv = sum(s["v"][-len(inst_days):])
             if vv > 0:
                 F["in"] = step(tot / vv, .06, .015, -.015, -.06)
+                raw += clamp(tot / vv / .03, -6, 6) * .9
         W = {"pe": 1.2, "gr": 1.2, "ta": 1.0, "in": .9}
         ws = sum(W[k_] for k_ in F)
         score = round(50 + sum(F[k_] * W[k_] for k_ in F) / ws * 25)
@@ -440,14 +445,14 @@ def main() -> int:
         b = B[c]
         row = {"c": c, "n": b["name"], "i": G.IND.get(b["ind"], b["ind"] or ""), "mk": b["mk"], "px": last,
                "chp": round((last / s["pc"] - 1) * 100, 2),
-               "sc": score, "lb": next(t_ for v_, t_ in VERD if score >= v_),
+               "sc": score, "sr": round(raw, 2), "lb": next(t_ for v_, t_ in VERD if score >= v_),
                "f": [F.get(k_) for k_ in ("pe", "gr", "ta", "in")],
                "pe": pe, "z": round(z, 2) if z is not None else None, "yl": YL.get(c),
                "md": md, "e4": [round(e[0], 2), round(e[1], 2)] if e else None,
                "rm": round(rv[1], 1) if rv else None, "rc": round(rv[2], 1) if rv else None,
                "v20": round(v20 / 100, 2), "liq": v20 >= MIN_VAL}
         rows.append(row)
-    rows.sort(key=lambda r: -r["sc"])
+    rows.sort(key=lambda r: (-r["sc"], -r["sr"]))
     top = {r["c"] for r in rows if r["liq"]}
     for r in [r for r in rows if r["liq"]][:40]:
         r["sp"] = S[r["c"]]["c"][-20:]

@@ -1099,7 +1099,7 @@ async function renderHome(){
  await loadScreen();
  if(!homeRows){const data=await Promise.all(INDEX.stocks.map(s=>getStock(s.code)));
   homeRows=INDEX.stocks.map((x,i)=>{const s=data[i];if(!s||!s.price||!s.price.c||s.price.c.length<60)return null;try{return wCalc(s,x.code)}catch(e){return null}}).filter(Boolean)}
- const all=!!(SC&&SC.rows&&SC.rows.length),rows=all?SC.rows.filter(r=>r.liq).map(scAdapt):homeRows,byScore=rows.slice().sort((a,b)=>b.R.score-a.R.score);
+ const all=!!(SC&&SC.rows&&SC.rows.length),rows=all?SC.rows.filter(r=>r.liq).map(scAdapt):homeRows,byScore=rows.slice().sort((a,b)=>b.R.score-a.R.score||(b.x?.sr||0)-(a.x?.sr||0));
  // TOP 5 卡片
  const top=byScore.slice(0,5),tr=ranks(top,r=>r.R.score),lastD=rows.map(r=>r.d).sort().at(-1)||'';
  $('hDate').textContent=lastD.replaceAll('-','/')+' 收盤';
