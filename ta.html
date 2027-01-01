@@ -15,7 +15,15 @@
   input[type=text]{width:80px}
   .pick{font-size:14px;color:var(--text);font-weight:600}
   .pick input{width:170px;font-size:15px;padding:7px 10px;border:1.5px solid var(--accent)}
-  .pick button{padding:8px 14px} input[type=number]{width:56px} input.tok{width:150px}
+  .pick button{padding:8px 14px}
+  .extra{margin:0 12px 24px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:900px){.extra{grid-template-columns:1fr}}
+  .xwrap{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .xwrap canvas{display:block;width:100%}
+  .seg{display:inline-flex;border:1.5px solid var(--accent);border-radius:8px;overflow:hidden}
+  .seg button{border-radius:0;background:#fff;color:var(--accent);font-size:15px;font-weight:600;padding:7px 16px}
+  .seg button+button{border-left:1px solid #bfd3fb}
+  .seg button.on{background:var(--accent);color:#fff} input[type=number]{width:56px} input.tok{width:150px}
   button{font:inherit;font-size:13px;padding:6px 14px;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
   button:disabled{opacity:.5;cursor:default}
   #info{padding:8px 16px;font-size:14px;background:#fff;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;min-height:38px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
@@ -39,7 +47,9 @@
   <h1>技術分析</h1>
   <label class="pick">股票 <input type="text" id="sid" value="2454" list="stockList" placeholder="代碼或名稱" autocomplete="off" inputmode="search"><button id="go2" type="button">查詢</button></label>
   <datalist id="stockList"></datalist>
-  <label>週期 <select id="period"><option value="M">月K</option><option value="W">週K</option><option value="D">日K</option></select></label>
+  <div class="seg" id="seg"><button type="button" data-p="D" class="on">日線</button><button type="button" data-p="W">週線</button><button type="button" data-p="M">月線</button></div>
+  <label id="dRangeL">日線顯示 <select id="dRange"><option value="6">近半年</option><option value="12" selected>近 1 年</option><option value="24">近 2 年</option><option value="60">近 5 年</option><option value="0">全部</option></select></label>
+  <select id="period" hidden><option value="D">日K</option><option value="W">週K</option><option value="M">月K</option></select>
   <label>起 <input type="month" id="from" value="2010-01"></label>
   <label>迄 <input type="month" id="to" value=""></label>
   <label>均線 <input type="number" id="maS" value="5" min="2" max="120"></label>
@@ -65,6 +75,10 @@
   <div><b>三階段</b>：依多空線的高低點切波段，最高點＝③退場、最低點＝③回補，段內照順序走。</div>
   <div class="mu">實線＝5 日均線。分價量紅線＝成交最多的價位。</div>
 </div></div>
+<div class="extra" id="extraBox">
+  <div class="xwrap"><canvas id="chartM"></canvas></div>
+  <div class="xwrap"><canvas id="chartW"></canvas></div>
+</div>
 
 
 <script>
@@ -361,9 +375,12 @@ if (parent !== window) document.documentElement.classList.add('embed');
 
   // ---------- 狀態 ----------
   let S = null; // 計算結果
-  const chart = $('chart'), over = $('overlay');
+  let chart = $('chart'), over = $('overlay');
+  const XV = [{ mode: 'M', chart: $('chartM'), S: null }, { mode: 'W', chart: $('chartW'), S: null }];
+  const scratch = document.createElement('canvas');
   const ctx = chart.getContext('2d'), octx = over.getContext('2d');
   let L = null; // 版面
+  let LW = null; // 畫下方小圖時量這個框的寬度
 
   async function load() {
     const id = resolveId($('sid').value);
@@ -377,7 +394,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     try { localStorage.setItem('finmind_token', token); } catch (e) {}
     if (!id || !from || !to || from > to) { setStatus('請確認代號與起迄月份'); return; }
 
-    const warmYears = mode === 'M' ? 6 : mode === 'W' ? 2 : 1;
+    const warmYears = 6;   // 下方另外畫月K，均線要多抓幾年暖身
     const fy = parseInt(from.slice(0, 4)) - warmYears;
     const fetchStart = `${fy}${from.slice(4)}-01`;
     const [ty, tm] = to.split('-').map(Number);
@@ -390,25 +407,41 @@ if (parent !== window) document.documentElement.classList.add('embed');
       const got = await getDaily(id, fetchStart, end, token);
       const daily = got.rows;
       if (!daily.length) throw new Error('查無資料');
-      const all = aggregate(daily, mode);
-      const closes = all.map(x => x.c);
-      const ma = sma(closes, maN), maLine = sma(closes, maS);
-      const { K, D } = calcKD(all);
-      const osc = calcMACD(closes);
-      const vols = all.map(x => x.v);
-      const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
-      const lt = lights(all, ma, osc, K, D, vma5, maLine);
-      const sar = calcDots(all, lt, ma, K, D);
-      const stg = calcStages(all, sar), stage = stg.st, legs = stg.legs;
-      let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
-      if (i0 < 0) throw new Error('區間內沒有資料');
-      S = { id, daily, name: got.name, src: got.src, note: got.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+      let mFrom = from;   // 日線 K 棒太多會擠成一團，大圖預設只看近 1 年（可改），下方月K、週K 照起迄畫
+      const dr = parseInt($('dRange').value);
+      if (mode === 'D' && dr) { const e = new Date(daily[daily.length - 1].date + 'T00:00:00Z'); e.setUTCMonth(e.getUTCMonth() - dr + 1); const f = e.toISOString().slice(0, 7); if (f > mFrom) mFrom = f; }
+      S = compute(daily, mode, mFrom, { id, name: got.name, src: got.src, note: got.note, maN, maS });
+      XV.forEach(v => { v.S = compute(daily, v.mode, from, S); });
       setStatus(null);
-      draw();
+      draw(); drawExtra();
       showInfo(S.i1);
     } catch (e) {
       setStatus('讀取失敗：' + e.message + '（若是次數限制，可填 FinMind Token 再試）');
     } finally { $('go').disabled = false; }
+  }
+
+  function compute(daily, mode, from, meta) {
+    const { maN, maS } = meta;
+    const all = aggregate(daily, mode);
+    const closes = all.map(x => x.c);
+    const ma = sma(closes, maN), maLine = sma(closes, maS);
+    const { K, D } = calcKD(all);
+    const osc = calcMACD(closes);
+    const vols = all.map(x => x.v);
+    const vma5 = sma(vols, 5), vma20 = sma(vols, 20);
+    const lt = lights(all, ma, osc, K, D, vma5, maLine);
+    const sar = calcDots(all, lt, ma, K, D);
+    const stg = calcStages(all, sar), stage = stg.st, legs = stg.legs;
+    let i0 = all.findIndex(x => x.date.slice(0, 7) >= from);
+    if (i0 < 0) throw new Error('區間內沒有資料');
+    return { id: meta.id, daily, name: meta.name, src: meta.src, note: meta.note, mode, maN, maS, all, ma, maLine, sar, stage, legs, K, D, osc, vma5, vma20, lt, i0, i1: all.length - 1 };
+  }
+
+  // 下方的月K、週K：借用主圖的畫法，畫到各自的畫布上
+  function drawExtra() {
+    const keep = [S, L, chart, over];
+    XV.forEach(v => { if (!v.S) return; S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); });
+    LW = null; [S, L, chart, over] = keep;
   }
 
   function setStatus(t) { const el = $('status'); if (t) { el.textContent = t; el.style.display = 'flex'; } else el.style.display = 'none'; }
@@ -418,7 +451,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   const fmtVol = v => v >= 1e4 ? (v / 1e4).toFixed(1) + '萬' : Math.round(v).toLocaleString();
 
   function layout() {
-    const W = $('wrap').clientWidth;
+    const W = (LW || $('wrap')).clientWidth;
     const right = 78, left = 8, top = 22;
     const plotW = W - left - right;
     const barArea = plotW * 0.8;          // 右邊 20% 留給分價量
@@ -538,7 +571,8 @@ if (parent !== window) document.documentElement.classList.add('embed');
 
     // ===== X 軸 =====
     g.fillStyle = COL.axis;
-    for (const [i, label] of xTicks()) g.fillText(label, xOf(i) + 2, L.yAxis + 16);
+    { const tk = xTicks(), gap = Math.max(1, Math.ceil(tk.length * 34 / L.barArea)); let last = -1e9;
+      tk.forEach(([i, label], k) => { if (k % gap || xOf(i) - last < label.length * 7 + 6) return; g.fillText(label, xOf(i) + 2, L.yAxis + 16); last = xOf(i); }); }
     g.strokeStyle = COL.sep; hline(g, L.yAxis + .5, COL.sep);
 
     // 標題
@@ -768,10 +802,16 @@ if (parent !== window) document.documentElement.classList.add('embed');
   over.addEventListener('mouseleave', () => { octx.clearRect(0, 0, over.width, over.height); if (S) { drawStage(S.i1); showInfo(S.i1); } });
   $('go').addEventListener('click', load);
   $('go2').addEventListener('click', load);
+  $('dRange').addEventListener('change', load);
+  document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => {
+    if ($('period').value === b.dataset.p && S) return;
+    document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b));
+    $('period').value = b.dataset.p; $('dRangeL').style.display = b.dataset.p === 'D' ? '' : 'none'; load();
+  }));
   $('sid').addEventListener('change', () => { if (/^[0-9A-Za-z]{4,6} /.test($('sid').value)) load(); });
   $('sid').addEventListener('focus', () => $('sid').select());
   ['sid', 'maN', 'maS'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') load(); }));
-  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); report(); }, 120); });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { draw(); drawExtra(); report(); }, 120); });
   // 放在 Snowball 分頁裡（iframe）時，把高度回報給外層，讓分頁不會出現內捲軸
   function report() { if (parent !== window) parent.postMessage({ taHeight: document.documentElement.scrollHeight }, '*'); }
   new ResizeObserver(report).observe(document.body);
