@@ -24,6 +24,8 @@
   .xbar select{font-size:12px;padding:3px 6px}
   .xwrap canvas{display:block;width:100%;touch-action:pan-y;cursor:grab}
   .xstage{border-top:1px solid var(--line)}
+  .xcv{position:relative}
+  .xwrap canvas.xov{position:absolute;left:0;top:0;pointer-events:none}
   .xwrap .xstage canvas{cursor:default}
   #wrap .seg.sm,.seg.sm{position:absolute;top:26px;left:14px;z-index:2;border-width:1px;opacity:.95}
   .seg.sm button{font-size:12px;padding:3px 10px}
@@ -102,8 +104,8 @@
   <div class="mu">實線＝5 日均線。分價量紅線＝成交最多的價位。</div>
 </div></div>
 <div class="extra" id="extraBox">
-  <div class="xwrap"><div class="xbar" data-x="0"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36">近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0" selected>2010 起全部</option></select></div><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartM"></canvas><div class="xstage"><canvas id="stageM"></canvas></div></div>
-  <div class="xwrap"><div class="xbar" data-x="1"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36" selected>近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0">2010 起全部</option></select></div><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><canvas id="chartW"></canvas><div class="xstage"><canvas id="stageW"></canvas></div></div>
+  <div class="xwrap"><div class="xbar" data-x="0"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36">近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0" selected>2010 起全部</option></select></div><div class="seg sm" data-x="0"><button type="button" data-p="M" class="on">月</button><button type="button" data-p="W">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><div class="xcv"><canvas id="chartM"></canvas><canvas class="xov" id="ovM"></canvas></div><div class="xstage"><canvas id="stageM"></canvas></div></div>
+  <div class="xwrap"><div class="xbar" data-x="1"><select class="xr" title="時間軸"><option value="3">近 3 個月</option><option value="6">近半年</option><option value="12">近 1 年</option><option value="36" selected>近 3 年</option><option value="60">近 5 年</option><option value="120">近 10 年</option><option value="0">2010 起全部</option></select></div><div class="seg sm" data-x="1"><button type="button" data-p="M">月</button><button type="button" data-p="W" class="on">週</button><button type="button" data-p="D">日</button><button type="button" data-p="60">60分</button></div><div class="xcv"><canvas id="chartW"></canvas><canvas class="xov" id="ovW"></canvas></div><div class="xstage"><canvas id="stageW"></canvas></div></div>
 </div>
 
 
@@ -414,7 +416,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
   // ---------- 狀態 ----------
   let S = null; // 計算結果
   let chart = $('chart'), over = $('overlay');
-  const XV = [{ mode: 'M', range: 0, chart: $('chartM'), stage: $('stageM'), S: null }, { mode: 'W', range: 36, chart: $('chartW'), stage: $('stageW'), S: null }];
+  const XV = [{ mode: 'M', range: 0, chart: $('chartM'), ov: $('ovM'), stage: $('stageM'), S: null }, { mode: 'W', range: 36, chart: $('chartW'), ov: $('ovW'), stage: $('stageW'), S: null }];
   const scratch = document.createElement('canvas');
   const ctx = chart.getContext('2d'), octx = over.getContext('2d');
   let L = null; // 版面
@@ -540,7 +542,7 @@ if (parent !== window) document.documentElement.classList.add('embed');
     XV.forEach(v => {
       if (!v.S) { const w = v.chart.parentElement.clientWidth, g = sizeCanvas(v.chart, w, 200); g.clearRect(0, 0, w, 200); g.fillStyle = '#6b7280'; g.font = '14px system-ui,sans-serif'; g.textAlign = 'center';
         g.fillText(keep[0] ? `${keep[0].id} 沒有 60 分資料（只有追蹤清單裡的股票有）` : '', w / 2, 110); g.textAlign = 'left'; return; }
-      S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); v.L = L; drawStage(v.hi != null ? Math.min(v.hi, S.i1) : S.i1, v.stage); });
+      S = v.S; chart = v.chart; over = scratch; LW = v.chart.parentElement; draw(); v.L = L; sizeCanvas(v.ov, L.W, L.H); drawStage(v.hi != null ? Math.min(v.hi, S.i1) : S.i1, v.stage); });
     LW = null; [S, L, chart, over] = keep;
     if (S) drawStage(S.i1);
   }
@@ -1028,8 +1030,19 @@ if (parent !== window) document.documentElement.classList.add('embed');
       if (x < v.L.left || x > v.L.left + v.L.barArea) return;
       const V = v.S, i = Math.min(V.i1, Math.max(V.i0, V.i0 + Math.floor((x - v.L.left) / v.L.bw)));
       v.hi = i; const keep = S; S = V; drawStage(i, v.stage); S = keep;
+      mark(i);
     };
-    cv.addEventListener('mouseleave', () => { if (!v.S) return; v.hi = null; const keep = S; S = v.S; drawStage(S.i1, v.stage); S = keep; });
+    const mark = i => {   // 對應線：標出目前指到的那根 K 棒（和下面三階段圖是同一根）
+      const Lv = v.L, g = sizeCanvas(v.ov, Lv.W, Lv.H); g.clearRect(0, 0, Lv.W, Lv.H);
+      if (i == null) return;
+      const x = Math.round(Lv.xOf(i)) + .5;
+      g.strokeStyle = '#2563eb'; g.lineWidth = 1.2; g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(x, Lv.y1); g.lineTo(x, Lv.yAxis); g.stroke(); g.setLineDash([]);
+      const t = v.S.all[i].date.replace(/-/g, '/'); g.font = '11px system-ui,sans-serif';
+      const tw = g.measureText(t).width + 10, bx = Math.min(Math.max(x - tw / 2, Lv.left), Lv.left + Lv.plotW - tw);
+      g.fillStyle = '#2563eb'; g.fillRect(bx, Lv.yAxis + 2, tw, 18); g.fillStyle = '#fff'; g.fillText(t, bx + 5, Lv.yAxis + 15);
+    };
+    cv.addEventListener('mouseleave', () => { if (!v.S) return; v.hi = null; if (v.L) mark(null); const keep = S; S = v.S; drawStage(S.i1, v.stage); S = keep; });
     cv.addEventListener('click', stageAt);
     cv.addEventListener('pointermove', e => {
       if (!dg || !dg.on) stageAt(e);
