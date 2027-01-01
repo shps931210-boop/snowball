@@ -163,7 +163,7 @@ def load_bulk(olds: dict[str, dict]) -> dict:
     in_last = recent([((o.get("instD") or {}).get("d") or [None])[-1] for o in olds.values()])
     if not px_last:
         return bulk
-    start = min(px_last)
+    start = min(px_last + in_last)
     days = [TODAY - timedelta(days=k) for k in range(FULL_GAP + 1)]
     days = sorted(d for d in days if d.weekday() < 5 and d.isoformat() > start)
     if days and days[-1] == TODAY and datetime.now(TW).hour < 14:

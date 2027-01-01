@@ -329,7 +329,7 @@ def inst_latest(d: date, close: dict):
         for fields, data in tables(js):
             ic = col(fields, "證券代號")
             jf = col(fields, "外陸資買賣超") or col(fields, "外資", "買賣超", avoid=("外資自營商",))
-            jt, jd, ja = col(fields, "投信買賣超"), col(fields, "自營商買賣超股數", avoid=("自行", "避險")), col(fields, "三大法人買賣超")
+            jt, jd, ja = col(fields, "投信買賣超"), col(fields, "自營商買賣超股數", avoid=("自行", "避險", "外資")), col(fields, "三大法人買賣超")
             if None in (ic, jf, jt, ja):
                 log("上市法人欄位：", ",".join(map(str, fields))[:300])
                 continue
