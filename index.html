@@ -601,6 +601,76 @@ header nav a:not(.on) .nvi{opacity:.85}
 #gSum .gcg b{font-size:16px;white-space:nowrap}
 </style>
 <style>
+/* 大盤濾網、命中率回測 */
+.rgbar{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:12px 16px;border-radius:12px;margin:0 0 14px;border:1px solid var(--line);background:var(--card)}
+.rgbar b{font-size:15px}.rgbar span{color:var(--ink)}.rgbar small{flex-basis:100%;color:var(--mut)}
+.rgbar.rg-bull{border-color:color-mix(in srgb,var(--up) 35%,var(--line));background:color-mix(in srgb,var(--up) 6%,var(--card))}.rgbar.rg-bull b{color:var(--up)}
+.rgbar.rg-weak{border-color:color-mix(in srgb,#e6a817 50%,var(--line));background:color-mix(in srgb,#e6a817 9%,var(--card))}.rgbar.rg-weak b{color:#b37f00}
+.rgbar.rg-bear{border-color:color-mix(in srgb,var(--dn) 45%,var(--line));background:color-mix(in srgb,var(--dn) 8%,var(--card))}.rgbar.rg-bear b{color:var(--dn)}
+.rgnote{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,#e6a817 10%,var(--card));border:1px solid color-mix(in srgb,#e6a817 40%,var(--line));font-size:14px}.rgnote b{margin-inline-end:8px;color:#b37f00}
+.rgnote.rg-bear{background:color-mix(in srgb,var(--dn) 8%,var(--card));border-color:color-mix(in srgb,var(--dn) 40%,var(--line))}.rgnote.rg-bear b{color:var(--dn)}
+.btcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.btc{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px;background:var(--zone)}
+.btc span{font-size:13px;color:var(--mut)}.btc b{font-size:28px;font-variant-numeric:tabular-nums;line-height:1.15}.btc small{color:var(--mut);font-size:12px}
+.btc.good{border-color:color-mix(in srgb,var(--up) 40%,var(--line))}.btc.good b{color:var(--up)}.btc.bad b{color:var(--dn)}
+.btp h4{margin:18px 0 8px;font-size:15px}.btp h4 small{font-weight:400}
+.bttbl{width:100%;min-width:520px;border-collapse:collapse;font-size:14px}.bttbl th{font-size:12px;color:var(--mut);font-weight:600;text-align:end;padding:8px 10px;border-bottom:1px solid var(--line);line-height:1.3}
+.bttbl th:first-child,.bttbl td:first-child{text-align:start}.bttbl td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:end}.bttbl td small{display:block;color:var(--mut);font-size:11px}
+.bttbl .btall td{background:var(--zone);font-weight:600}
+.btlb{display:inline-flex;align-items:center;gap:6px;font-weight:600}.btlb::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.btchart{width:100%;min-width:560px;height:auto;display:block}.btax{font-size:11px;fill:var(--mut)}
+@media(max-width:900px){.btcards{grid-template-columns:repeat(2,minmax(0,1fr))}.btc b{font-size:24px}}
+/* 族群總覽 */
+.gov{margin-bottom:16px}.govh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:10px}.govh h3{margin:0}.govh .tools{margin:0 0 0 auto}
+.gheat,.grot{width:100%;display:block;height:auto}.ght,.grd,.gfb,.gld{cursor:pointer}
+.ght rect{stroke:var(--card);stroke-width:1}.ght:hover rect{filter:brightness(1.08)}.ght.sel rect{stroke:var(--ink);stroke-width:2.5}
+.ghn{fill:var(--ink);font-weight:700;pointer-events:none}.ghp{fill:var(--ink);font-size:12px;pointer-events:none;font-variant-numeric:tabular-nums}
+.grot .q1{fill:color-mix(in srgb,var(--up) 6%,transparent)}.grot .q2{fill:color-mix(in srgb,var(--blue2) 6%,transparent)}.grot .q3{fill:color-mix(in srgb,var(--dn) 6%,transparent)}.grot .q4{fill:color-mix(in srgb,#e6a817 7%,transparent)}
+.gqt{font-size:13px;font-weight:700}.gqt.up{fill:var(--up)}.gqt.dn{fill:var(--dn)}.gqt.st{fill:var(--blue2)}.gqt.wk{fill:#c58d00}
+.grl{font-size:11px;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:3px}
+.grd:hover circle{stroke:var(--ink);stroke-width:2}
+.gflow{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}.gflow h4{margin:0 0 6px;font-size:14px}
+.gfb{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em 5.5em;align-items:center;gap:8px;padding:5px 4px;border-radius:6px;font-size:14px}
+.gfb:hover{background:var(--zone)}.gfb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gfb b{text-align:end;font-variant-numeric:tabular-nums}.gfb small{color:var(--mut);font-size:12px}
+.gfb i{height:10px;background:var(--zone);border-radius:5px;position:relative;overflow:hidden}.gfb em{position:absolute;top:0;bottom:0;left:0;border-radius:5px}
+.gfb em.up{background:var(--up)}.gfb em.dn{background:var(--dn)}.gfb i.mid::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mut)}
+.gpts{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px}
+@media(max-width:800px){.gflow,.gpts{grid-template-columns:1fr}}
+.gc5{display:flex;align-items:center;gap:8px;padding:8px 14px 0;font-size:13px;color:var(--mut)}.gc5 select{font-size:13px;padding:4px 8px;min-height:32px}
+.gbr{display:inline-block;min-width:3.2em;text-align:end;background:linear-gradient(90deg,color-mix(in srgb,var(--blue2) 22%,transparent) var(--w),transparent var(--w));border-radius:4px;padding:0 4px}
+.gbr.big{min-width:6em}
+.gauto{font-style:normal;color:var(--blue2)}
+/* 族群詳細 */
+.gcg.g4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:700px){.gcg.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gcg small.blk{display:block;font-size:12px;color:var(--mut);font-weight:400;margin-top:2px}
+.gq{display:inline-block;font-size:13px;padding:1px 8px;border-radius:999px;margin-inline-start:6px;vertical-align:2px;border:1px solid}
+.gq-up{color:var(--up);border-color:var(--up)}.gq-dn{color:var(--dn);border-color:var(--dn)}.gq-st{color:var(--blue2);border-color:var(--blue2)}.gq-wk{color:#c58d00;border-color:#c58d00}
+.gsp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.gsp div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.gsp span{font-size:12px;color:var(--mut)}.gsp svg{width:100%;height:56px;display:block}
+.glds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.glds h4{margin:0 0 6px;font-size:14px}.glds h4 small{color:var(--mut);font-weight:400}
+@media(max-width:800px){.glds{grid-template-columns:1fr}}
+.gld{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;gap:8px;padding:7px 6px;border-bottom:1px solid var(--line);font-size:13px}.gld:hover{background:var(--zone)}
+.gld b{font-size:14px}.gld small{color:var(--mut);margin-inline-start:6px}.gld em{display:block;font-style:normal;color:var(--mut);margin-top:2px}
+.gtri{display:grid!important;gap:1px;font-size:15px!important}.gtri span{white-space:nowrap}.gtri em{display:inline-block;min-width:3.4em;font-style:normal;font-size:12px;color:var(--mut);font-weight:400}
+.gmf{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 8px}.gmf button{font-size:13px;min-height:30px;padding:0 10px;border-radius:999px}
+.gmf button.on{background:var(--blue2);border-color:var(--blue2);color:#fff}
+.mtg{font-style:normal;font-size:11px;padding:0 5px;border-radius:4px;margin-inline-start:5px;vertical-align:1px;border:1px solid}
+.mtg.big{color:#a87800;border-color:#d9a400}.mtg.lag{color:var(--blue2);border-color:var(--blue2)}.mtg.au{color:#7a4fd6;border-color:#9a74e6}.mtg.wk{color:var(--dn);border-color:var(--dn)}
+/* 手機：底部分頁列 */
+@media(max-width:700px){
+ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+ header nav{position:fixed!important;left:0;right:0;bottom:0;z-index:30;display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;grid-template-columns:none;background:var(--navy)!important;padding:4px 2px calc(4px + env(safe-area-inset-bottom))!important;gap:0!important;overflow:visible!important;box-shadow:0 -4px 18px rgba(8,15,35,.25);width:auto!important;margin:0!important}
+ header nav a{flex-direction:column;gap:2px;min-height:54px!important;padding:2px 0!important;font-size:11px!important;letter-spacing:0;border-bottom:0!important;margin:0!important;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ header nav a .nvi{width:22px!important;height:22px!important;margin:0!important}
+ header nav a.on{color:#fff;background:rgba(255,255,255,.08)!important;border-radius:10px}
+ header nav a:nth-of-type(n+5):not(.on){display:none}
+ header nav.open a:nth-of-type(n+5){display:flex}
+ header nav.open{grid-auto-flow:row;grid-template-columns:repeat(4,1fr);border-radius:16px 16px 0 0}
+ header nav .navmore{display:flex}
+}
+.navmore{order:99;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;background:transparent;border:0;color:rgba(255,255,255,.75);font-size:11px;font-weight:600;padding:0;border-radius:10px}
+.navmore i{font-style:normal;font-size:20px;line-height:22px}
+</style>
+<style>
 /* ===== 整體精修（所有風格共用） ===== */
 .panel{transition:border-color .15s}
 .panel>h3,.panel h3{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -670,11 +740,12 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 
 <main>
 <div id="navBox" class="banner navbox" hidden></div>
-<p class="src">資料來源：<b id="srcTag">FinMind</b> <span id="srcNote">讀取中…</span></p>
+<p class="src">資料來源：<b id="srcTag">證交所・櫃買中心・FinMind</b> <span id="srcNote">讀取中…</span></p>
 <div id="loadErr" class="err" hidden></div>
 
 <section data-v="home" id="home">
 <div class="hsec"><h2>每月焦點</h2><span>全市場贏勢股 TOP 5・大盤本益比位階</span></div>
+<div id="hRg"></div>
 <div class="hfocus">
 <div class="panel htop"><div class="htoph"><h3>全市場贏勢股 TOP 5</h3><span class="hbadge">依總分</span><span class="hpill" id="hDate"></span><span class="hpill" id="hTie">同分並列</span></div>
 <div class="hcards" id="hTop"><p class="note">讀取中…</p></div>
@@ -683,6 +754,8 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 </div>
 <div class="hsec"><h2>選股排行</h2><span id="hScope">每交易日盤後更新</span></div>
 <div class="hranks" id="hRanks"></div>
+<div class="hsec"><h2>分數準不準？</h2><span>命中率回測：用過去一年的資料檢查總分</span></div>
+<div id="hBt"></div>
 </section>
 <section data-v="stock">
 <div class="search">
@@ -879,10 +952,12 @@ if(l&&l!=='std')document.documentElement.dataset.look=l})();</script>
 addEventListener('message',e=>{const h=e.data&&e.data.taHeight;if(h&&e.source===document.getElementById('taFrame').contentWindow)document.getElementById('taFrame').style.height=h+'px'})</script>
 </section>
 <section data-v="groups">
+<div class="panel gov" id="gOv"></div>
 <div class="ggrid">
 <div class="panel glist">
 <div class="gsrow"><div class="gsearch"><input id="gQ" type="search" placeholder="搜尋族群或股票代號／名稱" autocomplete="off" aria-label="搜尋族群或股票"></div><button id="gReload" type="button" class="ghost" title="重新讀取最新資料" aria-label="重新讀取最新資料">↻</button></div>
 <div class="mtabs gtabs" id="gTabs" role="tablist"></div>
+<div class="gc5"><label>右邊欄位 <select id="gC5" aria-label="列表右邊欄位"></select></label><span id="gC5n"></span></div>
 <div class="ghead" id="gHead"></div>
 <div id="gList"><p class="note" style="padding:16px">族群資料讀取中…</p></div>
 <p class="note gfoot" id="gFoot"></p>
@@ -890,6 +965,8 @@ addEventListener('message',e=>{const h=e.data&&e.data.taHeight;if(h&&e.source===
 <div class="gdet" id="gDet">
 <div class="panel gtop" id="gTop"></div>
 <div class="panel" id="gSum"></div>
+<div class="panel" id="gFlow"></div>
+<div class="panel" id="gLead"></div>
 <div class="panel" id="gKP">
 <div class="mrow"><h3 style="margin:0">族群 K 線 <small class="q" id="gKSub"></small></h3><div class="tools" id="gKR"></div></div>
 <svg id="gK" class="mchart" role="img" aria-label="族群指數 K 線圖"></svg>

@@ -159,14 +159,19 @@ def spearman(x, y):
     return sxy / sx / sy if sx > 0 and sy > 0 else None
 
 
+def ob(r):
+    """(超額5, 超額20, 報酬5, 報酬20, 減中位數5, 減中位數20)"""
+    return r[4], r[5], r[6], r[7], r[10], r[11]
+
+
 def stat(obs, k="20"):
-    """obs＝[(超額5, 超額20, 報酬5, 報酬20)]"""
     i = 1 if k == "20" else 0
     xs = [o for o in obs if o[i] is not None]
     if not xs:
         return {"n": 0}
     n = len(xs)
     return {"n": n, "hit": round(sum(o[i] > 0 for o in xs) / n * 100, 1),
+            "bm": round(sum(o[i + 4] > 0 for o in xs if o[i + 4] is not None) / n * 100, 1),
             "up": round(sum(o[i + 2] > 0 for o in xs) / n * 100, 1),
             "ex": round(sum(o[i] for o in xs) / n * 100, 2)}
 
@@ -310,6 +315,22 @@ def main() -> int:
     byd = defaultdict(list)
     for i, r in enumerate(rows):
         byd[r[0]].append(i)
+    # 每個評分日的中位數：「勝過一半股票」＝報酬高於同一天所有股票的中位數（隨便挑一檔＝50%）
+    def med(a):
+        a = sorted(a)
+        n = len(a)
+        return (a[n // 2] + a[(n - 1) // 2]) / 2 if n else None
+    rows2 = []
+    for d in dates:
+        m5 = med([rows[i][6] for i in byd[d] if rows[i][6] is not None])
+        m20 = med([rows[i][7] for i in byd[d] if rows[i][7] is not None])
+        for i in byd[d]:
+            r = rows[i]
+            rows2.append(r + (r[6] - m5 if r[6] is not None and m5 is not None else None, r[7] - m20 if r[7] is not None and m20 is not None else None))
+    rows[:] = rows2
+    byd = defaultdict(list)
+    for i, r in enumerate(rows):
+        byd[r[0]].append(i)
     log(f"回測：{len(dates)} 個評分日、{len(rows)} 筆，花 {time.time() - t0:.0f} 秒")
 
     def score_rows(W, pen=True):
@@ -349,7 +370,7 @@ def main() -> int:
         for d in sel:
             idx = [i for i in byd[d] if rows[i][5] is not None]
             idx.sort(key=lambda i: (-sc[i][0], -sc[i][1]))
-            obs += [rows[i][4:8] for i in idx[:max(1, len(idx) // 5)]]
+            obs += [ob(rows[i]) for i in idx[:max(1, len(idx) // 5)]]
         return stat(obs)
 
     d20 = [d for d in dates if any(rows[i][5] is not None for i in byd[d])]
@@ -364,29 +385,29 @@ def main() -> int:
     W = w_all if apply else W0
 
     sc = score_rows(W)
-    obs_all = [r[4:8] for r in rows]
+    obs_all = [ob(r) for r in rows]
     buckets = []
     for lo, hi, lb in ((70, 101, "建議買進"), (50, 70, "中立"), (30, 50, "建議賣出"), (-1, 30, "不值得投資")):
-        buckets.append({"lb": lb, "lo": max(lo, 0), "hi": hi - 1, **both([r[4:8] for r, s in zip(rows, sc) if lo <= s[0] < hi])})
+        buckets.append({"lb": lb, "lo": max(lo, 0), "hi": hi - 1, **both([ob(r) for r, s in zip(rows, sc) if lo <= s[0] < hi])})
     # 沒有大盤濾網時的「建議買進」
     sc_np = score_rows(W, pen=False)
-    buy_np = both([r[4:8] for r, s in zip(rows, sc_np) if s[0] >= 70])
+    buy_np = both([ob(r) for r, s in zip(rows, sc_np) if s[0] >= 70])
     # 每天前 5 名（同首頁 TOP 5）
     top5 = []
     series = []
     for d in dates:
         idx = list(byd[d])
         idx.sort(key=lambda i: (-sc[i][0], -sc[i][1]))
-        top5 += [rows[i][4:8] for i in idx[:5]]
-        buy = [rows[i][4:8] for i in idx if sc[i][0] >= 70]
-        allx = [rows[i][4:8] for i in idx]
+        top5 += [ob(rows[i]) for i in idx[:5]]
+        buy = [ob(rows[i]) for i in idx if sc[i][0] >= 70]
+        allx = [ob(rows[i]) for i in idx]
         series.append({"d": days[d], "n70": len(buy), "rg": rows[idx[0]][8] if idx else None,
-                       "b20": stat(buy).get("ex"), "bh20": stat(buy).get("hit"), "b5": stat(buy, "5").get("ex"),
-                       "a20": stat(allx).get("ex"), "t5": stat([rows[i][4:8] for i in idx[:5]]).get("ex")})
+                       "b20": stat(buy).get("ex"), "bh20": stat(buy).get("hit"), "bm20": stat(buy).get("bm"), "b5": stat(buy, "5").get("ex"),
+                       "a20": stat(allx).get("ex"), "t5": stat([ob(rows[i]) for i in idx[:5]]).get("ex")})
     factors = []
     for a in SC.DEFAULT_W:
-        pos = [r[4:8] for r in rows if r[2].get(a, 0) > 0]
-        neg = [r[4:8] for r in rows if r[2].get(a, 0) < 0]
+        pos = [ob(r) for r in rows if r[2].get(a, 0) > 0]
+        neg = [ob(r) for r in rows if r[2].get(a, 0) < 0]
         m, nd, sd = ic_all[a]
         factors.append({"k": a, "t": SC.FNAME[a], "ic": round(m, 4) if m is not None else None, "nd": nd,
                         "t_stat": round(m / sd * nd ** .5, 2) if m is not None and sd else None,
@@ -395,8 +416,8 @@ def main() -> int:
     regimes = []
     for k_, t_ in (("bull", "多頭"), ("weak", "轉弱"), ("bear", "偏空")):
         regimes.append({"k": k_, "t": t_, "days": sum(1 for s_ in series if s_["rg"] == k_),
-                        "buy": both([r[4:8] for r, s in zip(rows, sc_np) if r[8] == k_ and s[0] >= 70]),
-                        "all": both([r[4:8] for r in rows if r[8] == k_])})
+                        "buy": both([ob(r) for r, s in zip(rows, sc_np) if r[8] == k_ and s[0] >= 70]),
+                        "all": both([ob(r) for r in rows if r[8] == k_])})
     out = {"updated": NOW.strftime("%Y-%m-%d %H:%M"), "from": days[dates[0]], "to": days[dates[-1]], "nDates": len(dates), "nObs": len(rows),
            "step": STEP, "minVal": MIN_VAL / 100, "instDays": len(INST), "revMonths": len(rev_months), "peMonths": len(pe_months),
            "base": both(obs_all), "buckets": buckets, "buyNoFilter": buy_np, "top5": both(top5), "factors": factors, "regimes": regimes,
