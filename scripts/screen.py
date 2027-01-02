@@ -11,11 +11,14 @@
   證交所、櫃買月營收開放資料：最新一期當月年增、累計年增
 
 總分（0–100，跟「買賣訊號」頁同一套刻度，少了需要個股財報的「估值空間」）
-  本益比位置（權重 1.2）：目前本益比 ÷ 近五年每月底本益比的平均（資料不到兩年時用近一年多每天的）
-  成長動能（權重 1.2）：最新月營收年增＋今年累計營收年增
-  技術面（權重 1.0）：月線、季線、RSI、KD，算法同買賣訊號頁
-  法人籌碼（權重 0.9）：近 10 日三大法人買賣超金額 ÷ 近 10 日成交金額
-  每項 −2～+2，總分＝50＋加權平均×25
+  評分規則在 score.py（和 backtest.py 回測共用）：
+  本益比位置（預設權重 1.2）：目前本益比 ÷ 近五年每月底本益比的平均（資料不到兩年時用近一年多每天的）
+  成長動能（1.2）：最新月營收年增＋今年累計營收年增
+  技術面（1.0）：月線、季線、RSI、KD，算法同買賣訊號頁
+  法人籌碼（0.9）：近 10 日三大法人買賣超金額 ÷ 近 10 日成交金額
+  相對強弱（1.0）：近 20、60 日漲幅減同期加權指數漲幅
+  每項 −2～+2，總分＝50＋加權平均×25；回測若證明調整後的權重比較準，就改用 data/backtest.json 的權重
+  大盤濾網：加權指數跌破季線、均線空頭排列、大盤本益比過熱時扣分（score.regime）
 動能：近四季 EPS 合計 vs 前四季（公開資訊觀測站綜合損益表彙總表的累計 EPS 相減），
   分成獲利擴大／虧損縮小／由虧轉盈（成長）與獲利下修／虧損擴大／由盈轉虧；
   觀測站抓不到時，上市股改用「收盤價 ÷ 本益比」反推今天和一年前的近四季 EPS。
@@ -35,6 +38,7 @@ from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import groups as G  # noqa: E402
+import score as SC  # noqa: E402
 
 RAW, OUT, NOW, log = G.RAW, G.OUT, G.NOW, G.log
 PEH = RAW / "pe"
@@ -306,42 +310,27 @@ def mom_dir(t4, p4):
     return ["由盈轉虧", 0, None]
 
 
-# ---------------------------------------------------------------- 指標（同 app.js）
-def sma(a, n):
-    return sum(a[-n:]) / n if len(a) >= n else None
+# ---------------------------------------------------------------- 指標與評分規則在 score.py（和回測共用）
+sma, rsi, kd, step, VERD = SC.sma, SC.rsi, SC.kd, SC.step, SC.VERD
 
 
-def rsi(a, n=14):
-    if len(a) <= n:
-        return 50.0
-    g = l = 0.0
-    for i in range(1, n + 1):
-        d = a[i] - a[i - 1]
-        g += max(d, 0); l += max(-d, 0)
-    g /= n; l /= n
-    for i in range(n + 1, len(a)):
-        d = a[i] - a[i - 1]
-        g = (g * (n - 1) + max(d, 0)) / n
-        l = (l * (n - 1) + max(-d, 0)) / n
-    return 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+def weights():
+    """回測權重（data/backtest.json 的 apply＝true 才用），否則用預設"""
+    bt = G.load_json(OUT / "backtest.json", {})
+    w = bt.get("w") if bt.get("apply") else None
+    if isinstance(w, dict) and all(k in w for k in SC.DEFAULT_W):
+        return {k: float(w[k]) for k in SC.DEFAULT_W}, "回測"
+    return dict(SC.DEFAULT_W), "預設"
 
 
-def kd(c, h, lo, n=9):
-    k = d = 50.0
-    for i in range(n - 1, len(c)):
-        hi, lw = max(h[i - n + 1:i + 1]), min(lo[i - n + 1:i + 1])
-        rsv = 50 if hi == lw else (c[i] - lw) / (hi - lw) * 100
-        k = k * 2 / 3 + rsv / 3
-        d = d * 2 / 3 + k / 3
-    return k, d
-
-
-def step(x, a, b, c, d):
-    """x>a→2, >b→1, >c→0, >d→-1, 其餘 -2"""
-    return 2 if x > a else 1 if x > b else 0 if x > c else -1 if x > d else -2
-
-
-VERD = [(70, "建議買進"), (50, "中立"), (30, "建議賣出"), (-1, "不值得投資")]
+def market_state():
+    """(加權指數 {日期: 收盤}, 大盤濾網結果)"""
+    mk = G.load_json(OUT / "market.json", {})
+    tx = mk.get("taiex") or {}
+    tmap = dict(zip(tx.get("d", []), tx.get("c", [])))
+    pe = [x for x in ((mk.get("pe") or {}).get("pe") or [])[-60:] if x]
+    z = SC.pe_z(pe[-1], pe) if len(pe) >= 24 else None
+    return tmap, SC.regime(tx.get("c", []), z), z
 
 
 def main() -> int:
@@ -391,6 +380,12 @@ def main() -> int:
                 YL.setdefault(c, y)
     inst_days = inst_days[-INST_DAYS:]
     ld = days[-1]
+    W, wsrc = weights()
+    TMAP, RG, mz = market_state()
+    TXL = TMAP.get(ld)
+    if not TXL:
+        log(f"加權指數沒有 {ld} 的資料，相對強弱先不算")
+    log(f"權重（{wsrc}）：{W}；大盤濾網：{RG}")
     rows = []
     for c, s in S.items():
         n = len(s["c"])
@@ -399,7 +394,6 @@ def main() -> int:
         cl = s["c"]
         last = cl[-1]
         F = {}
-        raw = 0.0  # 同分時排序用：各項不設上下限的連續值
         # 本益比位置：目前本益比 vs 近五年每月底本益比（不到兩年就用每天的）
         pe = s["pe"][-1]
         e = E.get(c)
@@ -409,34 +403,31 @@ def main() -> int:
         nh = len(hist)
         z = None
         if pe and (nh >= 60 or (nh >= 24 and hist is PM.get(c))):
-            avg = sum(hist) / len(hist)
-            rel = pe / avg - 1
-            F["pe"] = step(-rel, .2, .07, -.1, -.25)
-            raw += -rel * 10 * 1.2
-            sd = (sum((x - avg) ** 2 for x in hist) / len(hist)) ** .5
-            z = (pe - avg) / sd if sd > 0 else None
+            F["pe"] = SC.f_pe(pe, hist)
+            z = SC.pe_z(pe, hist)
         # 成長動能
         rv = REV.get(c)
         if rv:
-            _, ym, cy, _ = rv
-            raw += clamp(ym / 15 + cy / 10, -6, 6) * 1.2
-            F["gr"] = (1 if ym > 15 else .5 if ym > 0 else -.5 if ym > -10 else -1) + (1 if cy > 10 else .5 if cy > 2 else -.5 if cy > -3 else -1)
+            F["gr"] = SC.f_gr(rv[1], rv[2])
         # 技術面
-        m20, m60, r = sma(cl, 20), sma(cl, 60), rsi(cl)
-        k, d = kd(cl, s["h"], s["l"])
-        t = (.5 if last > m20 else -.5) + (.5 if last > m60 else -.5) + (.5 if m20 > m60 else -.5) + (-.5 if r > 75 else .5 if r < 25 else 0) + (.25 if k > d else -.25)
-        F["ta"] = clamp(t, -2, 2)
-        raw += t
+        F["ta"] = SC.f_ta(cl[-120:], s["h"][-120:], s["l"][-120:])
         # 法人籌碼（金額）
         if len(inst_days) >= 3:
             tot = sum(x[c][3] for x in inst_days if c in x)
-            vv = sum(s["v"][-len(inst_days):])
-            if vv > 0:
-                F["in"] = step(tot / vv, .06, .015, -.015, -.06)
-                raw += clamp(tot / vv / .03, -6, 6) * .9
-        W = {"pe": 1.2, "gr": 1.2, "ta": 1.0, "in": .9}
-        ws = sum(W[k_] for k_ in F)
-        score = round(50 + sum(F[k_] * W[k_] for k_ in F) / ws * 25)
+            f = SC.f_in(tot, sum(s["v"][-len(inst_days):]))
+            if f:
+                F["in"] = f
+        # 相對強弱：近 20／60 日漲幅 − 同期加權指數漲幅
+        ex = {}
+        for k_ in (20, 60):
+            if n > k_ and TXL and s["d"][-1 - k_] in TMAP:
+                ex[k_] = cl[-1] / cl[-1 - k_] - 1 - (TXL / TMAP[s["d"][-1 - k_]] - 1)
+        rs = SC.f_rs(ex.get(20), ex.get(60))
+        if rs:
+            F["rs"] = rs
+        F = {k_: v_ for k_, v_ in F.items() if v_}
+        sc0, raw = SC.total(F, W)
+        score = max(0, sc0 - RG[1])
         # 動能：近四季 EPS vs 前四季（公開資訊觀測站；抓不到就用收盤價 ÷ 本益比反推）
         md = mom_dir(*e) if e else None
         if md is None and pe and n > YEAR_BACK and s["pe"][-1 - YEAR_BACK]:
@@ -445,8 +436,9 @@ def main() -> int:
         b = B[c]
         row = {"c": c, "n": b["name"], "i": G.IND.get(b["ind"], b["ind"] or ""), "mk": b["mk"], "px": last,
                "chp": round((last / s["pc"] - 1) * 100, 2),
-               "sc": score, "sr": round(raw, 2), "lb": next(t_ for v_, t_ in VERD if score >= v_),
-               "f": [F.get(k_) for k_ in ("pe", "gr", "ta", "in")],
+               "sc": score, "sc0": sc0, "sr": round(raw, 2), "lb": SC.label(score),
+               "f": [F[k_][0] if k_ in F else None for k_ in ("pe", "gr", "ta", "in", "rs")],
+               "ex20": round(ex[20] * 100, 1) if 20 in ex else None, "ex60": round(ex[60] * 100, 1) if 60 in ex else None,
                "pe": pe, "z": round(z, 2) if z is not None else None, "yl": YL.get(c),
                "md": md, "e4": [round(e[0], 2), round(e[1], 2)] if e else None,
                "rm": round(rv[1], 1) if rv else None, "rc": round(rv[2], 1) if rv else None,
@@ -459,7 +451,8 @@ def main() -> int:
     ym = max((v[3] for v in REV.values()), default="")
     out = {"date": ld, "updated": NOW.strftime("%Y-%m-%d %H:%M"), "n": len(rows), "nliq": len(top),
            "minVal": MIN_VAL / 100, "days": len(days), "instDays": len(inst_days), "revYm": ym, "epsQ": EPSQ, "peMonths": len(list(PEH.glob("*.json"))),
-           "otcPe": sum(1 for r in rows if r["mk"] == "otc" and r["z"] is not None), "rows": rows, "log": G.log_lines[-30:]}
+           "otcPe": sum(1 for r in rows if r["mk"] == "otc" and r["z"] is not None),
+           "w": W, "wsrc": wsrc, "rg": {"k": RG[0], "pen": RG[1], "why": RG[2], "mz": round(mz, 2) if mz is not None else None}, "rows": rows, "log": G.log_lines[-30:]}
     (OUT / "screen.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"選股完成：{len(rows)} 檔有分數，{len(top)} 檔成交量夠進排行")
     return 0

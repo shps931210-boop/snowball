@@ -15,7 +15,7 @@ on:
         default: "1500"
   push:
     branches: [main]
-    paths: ["scripts/groups.py", "scripts/screen.py", ".github/workflows/groups.yml"]
+    paths: ["scripts/groups.py", "scripts/screen.py", "scripts/chains.py", "scripts/score.py", "scripts/backtest.py", ".github/workflows/groups.yml"]
 
 permissions:
   contents: write
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   groups:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +46,11 @@ jobs:
           TZ: Asia/Taipei
           GROUPS_MAX_SEC: ${{ github.event.inputs.max_sec || (github.event_name == 'push' && '120') || '1500' }}
         run: python scripts/groups.py
+      - name: 命中率回測（過去一年總分準不準、調整權重）
+        env:
+          TZ: Asia/Taipei
+          BT_MAX_SEC: ${{ (github.event_name == 'push' && '240') || '420' }}
+        run: python scripts/backtest.py || echo "回測失敗，不影響其他資料"
       - name: 全市場選股（首頁排行、族群總分）
         env:
           TZ: Asia/Taipei
@@ -63,6 +68,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/groups.json data/g
           [ -f data/screen.json ] && git add data/screen.json
+          [ -f data/backtest.json ] && git add data/backtest.json
           if git diff --cached --quiet; then echo "資料沒有變化"; exit 0; fi
           git commit -q -m "更新族群資料 $(date +'%Y-%m-%d %H:%M')"
           for i in 1 2 3; do git pull -q --rebase -X theirs origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null; sleep 5; done
